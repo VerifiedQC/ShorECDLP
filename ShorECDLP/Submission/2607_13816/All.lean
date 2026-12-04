@@ -342,6 +342,17 @@ import ShorECDLP.Submission.«2607_13816».EEA.ScheduleLayout
 import ShorECDLP.Submission.«2607_13816».EEA.Windows
 
 import ShorECDLP.Submission.«2607_13816».EEA.ShiftCounter
+import ShorECDLP.Submission.«2607_13816».RetryThreshold
+import ShorECDLP.Submission.«2607_13816».Challenge.ParametricRounds
+import ShorECDLP.Submission.«2607_13816».OrderFinding.AveragedKernel
+import ShorECDLP.Submission.«2607_13816».OrderFinding.ResidueAverage
+import ShorECDLP.Submission.«2607_13816».OrderFinding.AveragedVerified
+import ShorECDLP.Submission.«2607_13816».Challenge.AveragedRounds
+import ShorECDLP.Submission.«2607_13816».OrderFinding.AveragedKernelSextic
+import ShorECDLP.Submission.«2607_13816».OrderFinding.ResidueMoments
+import ShorECDLP.Submission.«2607_13816».OrderFinding.AveragedVerifiedSextic
+import ShorECDLP.Submission.«2607_13816».Challenge.AveragedRoundsSix
+import ShorECDLP.Submission.«2607_13816».Challenge.WireRoles
 
 /-!
 # arXiv:2607.13816v2 submission
