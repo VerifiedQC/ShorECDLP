@@ -405,6 +405,11 @@ import ShorECDLP.Submission.«2607_13816».Challenge.O3bPunctured
 import ShorECDLP.Submission.«2607_13816».Challenge.O3bCount
 import ShorECDLP.Submission.«2607_13816».Challenge.O3bSuccess
 import ShorECDLP.Submission.«2607_13816».Challenge.O3bCertificate
+import ShorECDLP.Submission.«2607_13816».Challenge.C2Gadget
+import ShorECDLP.Submission.«2607_13816».Challenge.C2Count
+import ShorECDLP.Submission.«2607_13816».Challenge.C2Transform
+import ShorECDLP.Submission.«2607_13816».Challenge.C2Transfer
+import ShorECDLP.Submission.«2607_13816».Challenge.C2Certificate
 
 /-!
 # arXiv:2607.13816v2 submission
