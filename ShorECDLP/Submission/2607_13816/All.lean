@@ -410,6 +410,18 @@ import ShorECDLP.Submission.«2607_13816».Challenge.C2Count
 import ShorECDLP.Submission.«2607_13816».Challenge.C2Transform
 import ShorECDLP.Submission.«2607_13816».Challenge.C2Transfer
 import ShorECDLP.Submission.«2607_13816».Challenge.C2Certificate
+import ShorECDLP.Submission.«2607_13816».Challenge.B3aSupport
+import ShorECDLP.Submission.«2607_13816».Challenge.B3aAgree
+import ShorECDLP.Submission.«2607_13816».Challenge.B3aWindow
+import ShorECDLP.Submission.«2607_13816».Challenge.B3aRound
+import ShorECDLP.Submission.«2607_13816».Challenge.B3aCertificate
+import ShorECDLP.Submission.«2607_13816».Challenge.B3bSupport
+import ShorECDLP.Submission.«2607_13816».Challenge.B3bTransfer
+import ShorECDLP.Submission.«2607_13816».Challenge.B3bCertificate
+import ShorECDLP.Submission.«2607_13816».Challenge.B3abWindow
+import ShorECDLP.Submission.«2607_13816».Challenge.B3abCertificate
+import ShorECDLP.Submission.«2607_13816».Challenge.B3dCount
+import ShorECDLP.Submission.«2607_13816».Challenge.B3dCertificate
 
 /-!
 # arXiv:2607.13816v2 submission
