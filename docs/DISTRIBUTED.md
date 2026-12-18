@@ -1,5 +1,7 @@
 # Distributed quantum circuit time and budgets
 
+For the published 1-, 13- and 37-machine estimates, see the [fleet report](FLEET_REPORT.md).
+
 **Rank by the smallest worst-case completion time D.** The evaluator fixes
 a hardware profile, an output specification, and four independent limits.
 A submission provides nodes, initial Bell pairs, an adaptive circuit,
@@ -83,6 +85,49 @@ branches cost 8 and 2. The report gives 8 T gates and a maximum of 3 qubits
 per node. A cap of 2 qubits per node fails even though six slots in total
 would exceed the five requested.
 
+## Arithmetic correctness
+
+An arithmetic benchmark needs a fixed set of valid inputs and a target
+operation. The fixed-state check above is insufficient. For example,
+`idleBell_ranked` proves the supplied pair already satisfies the Bell
+condition with no gates in the body, at 0 μs.
+
+[DistributedArithmetic.lean](../ShorECDLP/Challenge/DistributedArithmetic.lean)
+defines `RankedOperation valid f hw cap p us`. The evaluator must fix all
+four of `valid`, `f`, `hw` and `cap`. Choosing only zero as a valid input
+would undermine an addition benchmark. Lean requires the following evidence.
+
+- The domain has at least one valid input.
+- For **every** valid basis input s, the entire output is exactly the ket
+  of f(s), with no measurement history. This equality includes other wires,
+  work registers and phases. `Implements.onState` extends it by linearity
+  to every superposition supported on that domain.
+- The same program p passes the legality and budget checks and its computed
+  time equals us. This deterministic contract supplies inputs directly. It
+  excludes preshared pairs and measured operations.
+
+In the [modulo-two addition test](../ShorECDLP/Challenge/DistributedTimingSmoke.lean),
+the operation is (x, y) ↦ (x, y ⊕ x). One CX gate takes 2 μs under the example
+profile. At (0, 0) the idle circuit and the adder agree. At (1, 0) the idle
+circuit leaves (1, 0) where the adder must return (1, 1). Lean proves the
+idle circuit cannot earn **any** certified time for this operation, even
+though its raw time is zero.
+
+### Scope of the original arithmetic proofs
+
+The original single-machine submission already includes
+[`pointAdd_correct`](../ShorECDLP/Submission/Naive/Arithmetic/PointAdd.lean#L12471-L12493)
+and [`controlledPointAdd_correct`](../ShorECDLP/Submission/Naive/Arithmetic/Controlled_PointAdd.lean#L1820-L1832).
+They specify the full resulting basis state under `Classical.run`. Their
+hypotheses require valid point encodings, the specified register widths,
+disjoint wires and clean work registers. The separate-output version also
+requires a clean destination. These statements concern those original
+circuits. They assign no elapsed time to a 13-machine computation.
+
+A [fleet estimate](FLEET_REPORT.md) has no program term. The regression
+checks reject inserting the estimate or a fixed-state proof into an
+arithmetic certificate. The original single-machine judge is unchanged.
+
 ## Model and contract
 
 - [Framework/Distributed.lean](../ShorECDLP/Framework/Distributed.lean)
@@ -120,9 +165,10 @@ python3 scripts/challenge/gate.py --replay ShorECDLP.Framework.Distributed
 python3 scripts/challenge/gate.py --replay ShorECDLP.Challenge.Distributed
 python3 scripts/challenge/gate.py --replay ShorECDLP.Challenge.DistributedSmoke
 python3 scripts/challenge/gate.py --replay ShorECDLP.Challenge.DistributedTiming
+python3 scripts/challenge/gate.py --replay ShorECDLP.Challenge.FleetReport
+python3 scripts/challenge/gate.py --replay ShorECDLP.Challenge.DistributedArithmetic
 python3 scripts/challenge/gate.py --replay ShorECDLP.Challenge.DistributedTimingSmoke
 ```
 
-This branch adds a general circuit contract. The existing single-machine
-judge and submissions are unchanged. The examples certify small circuits.
-They provide no resource estimate or success proof for distributed Shor.
+The distributed examples certify small circuits. The published fleet
+comparison remains separate from the verified circuit results.

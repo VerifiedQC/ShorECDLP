@@ -70,6 +70,6 @@ processing time lie in their respective intervals. Nodes can incur different
 delays. `shared_extra_machineUs` proves the 12 × H comparison.
 
 The report takes window costs as inputs. It has no circuit, success
-probability or eligible score. A [circuit correctness proof](DISTRIBUTED.md)
+probability or eligible score. A [circuit correctness proof](DISTRIBUTED.md#arithmetic-correctness)
 must refer to the same program whose execution time is computed. None of
 the rows supplies that proof for a distributed program.

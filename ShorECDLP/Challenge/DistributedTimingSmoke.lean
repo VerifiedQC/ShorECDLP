@@ -1,4 +1,5 @@
-import ShorECDLP.Challenge.DistributedTiming
+import ShorECDLP.Challenge.DistributedArithmetic
+import ShorECDLP.Challenge.FleetReport
 import ShorECDLP.Challenge.DistributedSmoke
 
 namespace ShorECDLP.Distributed.Smoke
@@ -53,5 +54,78 @@ example : ({ opposite with body := .unitary [.CX 0 1] .done } : Program).score? 
 -- The CCX branch finishes at 20. With slower Cliffords the other branch wins at 21.
 example : feedForward.score? exampleTiming ⟨3, 3, 2, 8⟩ = some 20 := by decide
 example : feedForward.timeUs { exampleTiming with cliffordUs := 6 } = 21 := by decide
+
+-- The supplied pair alone already satisfies the fixed-state Bell specification.
+def idleBell : Program := { opposite with body := .unitary [] .done }
+
+theorem idleBell_ranked : Ranked bell exampleTiming limits idleBell 0 := by
+  refine ⟨⟨by decide, ?_⟩, by decide⟩
+  change [(([] : List Bool), Quantum.run (prepare [(0, 1)]) (ket zeroBasisState))] = _
+  rw [prepare_pair zeroBasisState 0 1 (by decide) rfl rfl]
+
+-- Addition in ℤ/2ℤ on wires 0 and 1 leaves every other wire untouched.
+def allInputs (_ : BasisState) : Prop := True
+
+def addBit (s : BasisState) : BasisState := s[1 ↦ Bool.xor (s 1) (s 0)]
+
+def bitAdder : Program where
+  nodes := [[0, 1]]
+  pairs := []
+  body := .unitary [.CX 0 1] .done
+
+theorem bitAdder_correct : Implements bitAdder allInputs addBit := by
+  refine ⟨⟨zeroBasisState, trivial⟩, ?_⟩
+  intro s _
+  change [(([] : List Bool), applyGate (.CX 0 1) (ket s))] = _
+  rw [applyGate_CX_ket]
+  rfl
+
+def idleAdder : Program := { bitAdder with body := .unitary [] .done }
+
+theorem idleAdder_incorrect : ¬ Implements idleAdder allInputs addBit := by
+  intro h
+  let x := zeroBasisState[0 ↦ true]
+  have hstate : ket x = ket (addBit x) := congrArg Prod.snd (List.cons.inj (h.basis x trivial)).1
+  have hne : x ≠ addBit x := by
+    intro heq
+    have : false = true := congrFun heq 1
+    contradiction
+  have hamp := congrArg (fun ψ : State => ψ x) hstate
+  simp [ket_ne hne.symm] at hamp
+
+theorem same_zero_output : bitAdder.output = idleAdder.output := by
+  change [(([] : List Bool), applyGate (.CX 0 1) (ket zeroBasisState))] =
+    [(([] : List Bool), ket zeroBasisState)]
+  rw [applyGate_CX_ket]
+  have hz : zeroBasisState[1 ↦ Bool.xor (zeroBasisState 1) (zeroBasisState 0)] =
+      zeroBasisState := by
+    funext i
+    by_cases hi : i = 1
+    · subst i; rfl
+    · exact upd_other _ _ _ hi
+  rw [hz]
+
+def adderLimits : Budget := ⟨2, 1, 0, 0⟩
+
+theorem bitAdder_ranked : RankedOperation allInputs addBit exampleTiming adderLimits bitAdder 2 :=
+  ⟨rfl, bitAdder_correct, by decide⟩
+
+example : idleAdder.score? exampleTiming adderLimits = some 0 := by decide
+
+theorem idleAdder_not_ranked (us : Nat) :
+    ¬ RankedOperation allInputs addBit exampleTiming adderLimits idleAdder us :=
+  fun h => idleAdder_incorrect h.correct
+
+-- An estimate, a different program's proof or a different time cannot fill this goal.
+example : RankedOperation allInputs addBit exampleTiming adderLimits bitAdder 2 := by
+  fail_if_success exact FleetReport.nominal .shared
+  fail_if_success exact idleBell_ranked
+  fail_if_success exact bitAdder_ranked.atZero trivial
+  exact bitAdder_ranked
+
+example : ¬ RankedOperation allInputs addBit exampleTiming adderLimits bitAdder 0 := by
+  intro h
+  have bad := h.score
+  exact (by decide : bitAdder.score? exampleTiming adderLimits ≠ some 0) bad
 
 end ShorECDLP.Distributed.Smoke
