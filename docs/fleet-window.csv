@@ -1,0 +1,4 @@
+profile,nodes,logical_qubits_per_node,fleet_logical_qubits,cross_node_bell_pairs,total_t_gates,window_seconds,machine_seconds,logical_qubit_seconds
+single,1,1457,1457,0,unknown,272.338560,272.338560,396797.281920
+shared,13,1457,18941,unknown,unknown,20.949120,272.338560,396797.281920
+independent,37,1457,53909,0,unknown,20.949120,775.117440,1129346.110080

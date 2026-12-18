@@ -21,6 +21,7 @@ python3 scripts/challenge/test-editable.py
 python3 scripts/challenge/test-runner-boundary.py
 python3 scripts/challenge/gate.py --source-only
 lake --wfail build
+python3 scripts/test-fleet-report.py
 lake env lean ShorECDLP/Challenge/Smoke.lean
 lake env lean ShorECDLP/Challenge/StraightSmoke.lean
 lake env lean ShorECDLP/Challenge/DecoderSmoke.lean
