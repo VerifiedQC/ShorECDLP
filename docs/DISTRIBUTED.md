@@ -113,6 +113,36 @@ circuit leaves (1, 0) where the adder must return (1, 1). Lean proves the
 idle circuit cannot earn **any** certified time for this operation, even
 though its raw time is zero.
 
+### Why a zero-time answer fails
+
+For a deterministic operation that changes at least one valid input,
+[`RankedOperation.minGate_le`](../ShorECDLP/Challenge/DistributedArithmetic.lean)
+proves a lower bound for **every certified program** under the chosen
+timing profile, whatever its layout or budget.
+
+```text
+elapsed time ≥ min(Clifford duration, T duration, CCX duration)
+```
+
+A changed output with an empty measurement history requires at least one
+unitary gate. Legality puts that gate on an allocated node. Executing it
+advances the node's clock by its duration, and no later step can move the
+clock backwards. The proof imposes no lower bound on broadcast or reset time.
+
+For group addition, `addition_minGate_le` applies when a valid input has a
+nonzero addend. Cancellation in the group proves that the destination must
+change on that input. For addition of a fixed nonzero element,
+`translation_pos` rules out zero time if all unitary gate durations are
+positive. Both results assume the specified group law and the circuit
+certificate. They give a lower bound on the time of any such circuit.
+
+The [modulo-two example](../ShorECDLP/Challenge/DistributedTimingSmoke.lean)
+proves the group law in `addBit_group`. With the example timing profile,
+`bitAdder_optimal` proves the least certified time is **2 μs**. The single
+CX attains it. Two Lean tests show why the assumptions matter. If the
+domain admits only a zero addend, the idle circuit is correct. If Clifford
+gates are free, the same CX really costs zero.
+
 ### Scope of the original arithmetic proofs
 
 The original single-machine submission already includes

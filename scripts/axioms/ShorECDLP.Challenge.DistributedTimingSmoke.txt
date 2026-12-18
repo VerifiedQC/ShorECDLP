@@ -5,3 +5,6 @@ ShorECDLP.Distributed.Smoke.idleAdder_incorrect
 ShorECDLP.Distributed.Smoke.same_zero_output
 ShorECDLP.Distributed.Smoke.bitAdder_ranked
 ShorECDLP.Distributed.Smoke.idleAdder_not_ranked
+ShorECDLP.Distributed.Smoke.addBit_group
+ShorECDLP.Distributed.Smoke.bitAdder_lower_bound
+ShorECDLP.Distributed.Smoke.bitAdder_optimal

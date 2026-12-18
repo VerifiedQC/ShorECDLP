@@ -1,2 +1,5 @@
 ShorECDLP.Distributed.Implements.onState
 ShorECDLP.Distributed.RankedOperation.atZero
+ShorECDLP.Distributed.RankedOperation.minGate_le
+ShorECDLP.Distributed.RankedOperation.addition_minGate_le
+ShorECDLP.Distributed.RankedOperation.translation_pos

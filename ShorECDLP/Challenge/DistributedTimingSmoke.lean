@@ -128,4 +128,42 @@ example : ¬ RankedOperation allInputs addBit exampleTiming adderLimits bitAdder
   have bad := h.score
   exact (by decide : bitAdder.score? exampleTiming adderLimits ≠ some 0) bad
 
+def bitValue (w : Wire) (s : BasisState) : Fin 2 := if s w then 1 else 0
+
+theorem addBit_group (s : BasisState) :
+    bitValue 1 (addBit s) = bitValue 1 s + bitValue 0 s := by
+  simp only [bitValue, addBit, upd_same]
+  cases s 1 <;> cases s 0 <;> decide
+
+/-- Any accepted implementation of this operation needs at least 2 μs under
+the example profile, including programs using other layouts or budgets. -/
+theorem bitAdder_lower_bound {p : Program} {us : Nat} {cap : Budget}
+    (h : RankedOperation allInputs addBit exampleTiming cap p us) : 2 ≤ us := by
+  apply h.addition_minGate_le (bitValue 1) (bitValue 0)
+  · exact ⟨zeroBasisState[0 ↦ true], trivial, by change (1 : Fin 2) ≠ 0; decide⟩
+  · exact fun s _ => addBit_group s
+
+/-- The example attains the bound even when competitors can use any budget. -/
+theorem bitAdder_optimal : IsLeast {us : Nat | ∃ (p : Program) (cap : Budget),
+    RankedOperation allInputs addBit exampleTiming cap p us} 2 := by
+  refine ⟨⟨bitAdder, adderLimits, bitAdder_ranked⟩, ?_⟩
+  rintro _ ⟨_, _, h⟩
+  exact bitAdder_lower_bound h
+
+-- The witness must lie in the evaluator's domain.
+example : RankedOperation (fun s => s 0 = false) addBit exampleTiming adderLimits idleAdder 0 := by
+  refine ⟨rfl, ⟨⟨zeroBasisState, rfl⟩, ?_⟩, by decide⟩
+  intro s hs
+  have heq : addBit s = s := by
+    funext i
+    by_cases hi : i = 1
+    · subst i; simp [addBit, hs]
+    · exact upd_other _ _ _ hi
+  rw [heq]
+  rfl
+
+-- With a free Clifford, even the correct adder can finish at zero.
+example : RankedOperation allInputs addBit { exampleTiming with cliffordUs := 0 }
+    adderLimits bitAdder 0 := ⟨rfl, bitAdder_correct, by decide⟩
+
 end ShorECDLP.Distributed.Smoke
