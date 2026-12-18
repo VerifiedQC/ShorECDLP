@@ -1,6 +1,6 @@
 # ShorECDLP
 
-> The [distributed branch](docs/DISTRIBUTED.md) adds a general Lean contract for total logical T cost, preshared Bell pairs, qubits per node and node count. Its verified examples are small circuits. The algorithm results below concern the original single-machine model.
+> The [distributed branch](docs/DISTRIBUTED.md) ranks general circuits by worst-case completion time under four caps on qubits per node, node count, preshared Bell pairs and total logical T cost. Its verified examples are small circuits. The algorithm results below concern the original single-machine model.
 
 > **Challenge:** see [docs/CHALLENGE.md](docs/CHALLENGE.md) for the verified-circuit challenge (with Eigen Labs). Apache 2.0, see `LICENSE` and `NOTICE`.
 

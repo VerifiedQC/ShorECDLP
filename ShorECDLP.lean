@@ -65,7 +65,7 @@ import ShorECDLP.Challenge.Contract
 import ShorECDLP.Challenge.Smoke
 import ShorECDLP.Challenge.StraightSmoke
 import ShorECDLP.Challenge.DecoderSmoke
-import ShorECDLP.Challenge.DistributedSmoke
+import ShorECDLP.Challenge.DistributedTimingSmoke
 
 import ShorECDLP.Submission.Naive.Challenge.Readout
 import ShorECDLP.Submission.Naive.Challenge.Probability

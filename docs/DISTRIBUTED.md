@@ -1,9 +1,10 @@
-# Distributed quantum circuit budgets
+# Distributed quantum circuit time and budgets
 
-A submission provides a list of nodes, the endpoints of the Bell pairs shared
-at startup, and an adaptive circuit. The contract checks four limits on this
-one program. It also requires the program to meet a separately fixed output
-specification.
+**Rank by the smallest worst-case completion time D.** The evaluator fixes
+a hardware profile, an output specification, and four independent limits.
+A submission provides nodes, initial Bell pairs, an adaptive circuit,
+and proofs of the output specification and all four limits. Lean computes
+D from the same circuit. One second equals 1,000,000 microseconds.
 
 | Budget field | Quantity bounded |
 | --- | --- |
@@ -12,16 +13,46 @@ specification.
 | `bellPairs` | Number of preshared Φ⁺ pairs, including unused pairs |
 | `tGates` | Total logical T and T† cost across all nodes on the most expensive measurement path |
 
-The four limits apply independently. Multiplying the first two gives the
-capacity of a fleet of identical nodes. It does not measure elapsed time
-or define a ranking.
+Multiplying the first two fields gives the capacity of a fleet of identical
+nodes. Programs with the same four costs may have different completion times.
 
 Each pair occupies one slot on each of two different nodes. Its halves are
 ordinary wires once execution starts. There is no instruction to refresh a
 pair, send a qubit, or apply a gate across nodes. Measurement results may
-control subsequent actions anywhere. The model assumes free classical
-communication and counts logical resources only. It gives no latency,
-throughput or physical error-correction estimate.
+control subsequent actions anywhere. This model counts logical resources.
+Classical communication incurs a latency set by the hardware profile.
+
+## How the clocks work
+
+[DistributedTiming.lean](../ShorECDLP/Challenge/DistributedTiming.lean)
+defines a clock for each node. All start at zero with the Bell pairs already
+shared. One node runs gates in program order on one serial gate engine.
+Different nodes can work concurrently. Splitting a list into adjacent
+unitary blocks preserves elapsed time by `elapsed_append`.
+
+1. Add each gate's duration to its own node's clock.
+2. For a measurement on node A, add the measurement and reset duration to
+   A's clock. Call this time m. A may use the result immediately.
+3. Broadcast the bit to all other nodes with latency L. Each remote clock
+   becomes `max(local clock, m + L)`. This allows previously issued work to
+   overlap the broadcast. Every continuation waits for that bit.
+4. At a leaf, take the largest node clock. This includes delivery of the
+   final bit to every node. At a measurement, take the larger completion
+   time of the two continuations. The resulting D bounds every output
+   history by `Program.historyUs_le`.
+
+The profile specifies integer microseconds for a Clifford gate, T or T†,
+CCX, measurement with reset, and a broadcast. CCX has a separate duration
+even though it costs seven T gates. The model assumes simultaneous broadcast
+to all peers without contention. The clock covers the circuit and broadcasts.
+It excludes preparation of the initial pairs and external postprocessing.
+
+For example, take illustrative durations of 2, 7, 11, 3 and 6 μs respectively.
+Two T gates on distinct nodes finish in **7 μs**. Place both on one node and
+they take **14 μs**. The [regression examples](../ShorECDLP/Challenge/DistributedTimingSmoke.lean)
+give both circuits the same costs (2, 2, 0, 2). If a measurement starts at
+zero on one node, its bit reaches the other at 3 + 6 = 9 μs. A dependent
+Hadamard after a local T finishes at max(7, 9) + 2 = **11 μs**.
 
 ## Read a result
 
@@ -31,14 +62,20 @@ on the joint state. Lean checks that the output is still Φ⁺ and that this
 program fits the following budget.
 
 ```lean
-import ShorECDLP.Challenge.DistributedSmoke
+import ShorECDLP.Challenge.DistributedTimingSmoke
 open ShorECDLP.Distributed ShorECDLP.Distributed.Smoke
 
 #eval opposite.report
 -- some { qubitsPerNode := 1, nodeCount := 2, bellPairs := 1, tGates := 2 }
-#check opposite_certificate
--- Certificate bell limits opposite
+#eval opposite.score? exampleTiming limits
+-- some 7
+#check opposite_ranked
+-- Ranked bell exampleTiming limits opposite 7
 ```
+
+`Program.score?` returns a time only when the layout, gates and budgets
+pass. `Ranked spec hw cap p us` additionally checks the output proof and
+binds `us` to the computed time. The evaluator compares only certified scores.
 
 The two gates count as two even if they run simultaneously. The separate
 three-node example uses allocations `[1, 3, 1]` and two pairs. Its measurement
@@ -78,10 +115,12 @@ under the same label.
 ## Verification
 
 ```sh
-lake --wfail build ShorECDLP.Challenge.DistributedSmoke
+lake --wfail build ShorECDLP.Challenge.DistributedTimingSmoke
 python3 scripts/challenge/gate.py --replay ShorECDLP.Framework.Distributed
 python3 scripts/challenge/gate.py --replay ShorECDLP.Challenge.Distributed
 python3 scripts/challenge/gate.py --replay ShorECDLP.Challenge.DistributedSmoke
+python3 scripts/challenge/gate.py --replay ShorECDLP.Challenge.DistributedTiming
+python3 scripts/challenge/gate.py --replay ShorECDLP.Challenge.DistributedTimingSmoke
 ```
 
 This branch adds a general circuit contract. The existing single-machine
