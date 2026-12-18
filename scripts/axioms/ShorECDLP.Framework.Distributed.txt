@@ -1,0 +1,8 @@
+ShorECDLP.Distributed.Placed.wellFormed
+ShorECDLP.Distributed.prepare_wellFormed
+ShorECDLP.Distributed.Program.Legal.wellFormed
+ShorECDLP.Distributed.Program.Legal.normalized
+ShorECDLP.Distributed.prepare_pair
+ShorECDLP.Distributed.Placed.wires
+ShorECDLP.Distributed.Program.Legal.qubits_le
+ShorECDLP.Distributed.Program.Legal.pairSlots

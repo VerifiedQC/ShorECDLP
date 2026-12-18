@@ -1,5 +1,7 @@
 # ShorECDLP
 
+> The [distributed branch](docs/DISTRIBUTED.md) adds a general Lean contract for total logical T cost, preshared Bell pairs, qubits per node and node count. Its verified examples are small circuits. The algorithm results below concern the original single-machine model.
+
 > **Challenge:** see [docs/CHALLENGE.md](docs/CHALLENGE.md) for the verified-circuit challenge (with Eigen Labs). Apache 2.0, see `LICENSE` and `NOTICE`.
 
 A verified, end-to-end resource estimate for Shor's algorithm on the **elliptic-curve
