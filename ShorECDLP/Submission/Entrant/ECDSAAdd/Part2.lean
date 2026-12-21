@@ -8839,7 +8839,7 @@ theorem OneBitRecordsValues.zero_iff (rs : List RoundRecord) (s : BasisState) :
   | cons r rs ih =>
     simp only [OneBitRecordsValues,List.length_cons,List.replicate_succ,List.map_cons,
       OneBitTapeValues,List.flatMap_cons,RoundRecord.wires] at *
-    simp only [List.mem_cons,forall_eq_or_imp] 
+    simp only [List.mem_cons,forall_eq_or_imp]
     simp only [regValue_zero] at *
     simp only [List.mem_append,List.mem_cons,List.not_mem_nil,or_false,or_imp,forall_and] at *
     simp only [forall_eq] at *
@@ -14579,7 +14579,7 @@ def compactSkywalkSignExpand (L : CompactSkywalkSignReleaseLayout) : Program :=
 
 theorem compactSkywalkSignRelease_run (L : CompactSkywalkSignReleaseLayout) (hv : L.Valid)
     (s : State) (m : List Bool) :
-    run (compactSkywalkSignRelease L) m s = 
+    run (compactSkywalkSignRelease L) m s =
       ⟨s.phase,fun q => if q ∈ L.released then s.basis q ^^ s.basis L.sign else s.basis q⟩ :=
   narrow_fanout_correct L.sign L.released (L.releasedND hv) (L.signAway hv) s m
 
@@ -14676,7 +14676,7 @@ private theorem retained_congr (L : CompactSkywalkSignReleaseLayout) (s t : Basi
 expanded word must subsequently be interpreted through reconstruction. -/
 theorem compactSkywalkSignRelease_signed (L : CompactSkywalkSignReleaseLayout) (hv : L.Valid)
     (s : State) (m : List Bool) (hc : L.Copies s.basis) :
-    signedRegValue L.retained (run (compactSkywalkSignRelease L) m s).basis = 
+    signedRegValue L.retained (run (compactSkywalkSignRelease L) m s).basis =
       signedRegValue L.expanded s.basis := by
   have h := (compactSkywalkSignRelease_phase_frame L hv s m).2.1
   have hp := retained_congr L s.basis (run (compactSkywalkSignRelease L) m s).basis

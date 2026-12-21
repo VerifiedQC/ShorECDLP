@@ -62610,8 +62610,8 @@ set_option maxHeartbeats 2000000
 namespace ECDSAAdd.Frontier.TickGap
 
 theorem scaled_budget (p x i : Nat) (hx : x  ≤  p) :
-    ∃ j k : Nat, j+k=i  ∧ 
-      (SkywalkNat.step^[i] (SkywalkNat.init x p)).u * 2^j  ≤  p  ∧ 
+    ∃ j k : Nat, j+k=i  ∧
+      (SkywalkNat.step^[i] (SkywalkNat.init x p)).u * 2^j  ≤  p  ∧
       (SkywalkNat.step^[i] (SkywalkNat.init x p)).v * 2^k  ≤  p := by
   induction i with
   | zero => exact ⟨0,0,rfl,by simpa [SkywalkNat.init] using hx,by simp [SkywalkNat.init]⟩
@@ -63057,7 +63057,7 @@ theorem band_step_values (x p i : Nat) (hp0 : 0 < p) (hpo : p%2=1)
     (hi : 255 ≤ i  ∧  i ≤ 286) :
     let r := SkywalkTrace.next^[i] (SkywalkRails.encode false false (x:Int) (p:Int));
     let n := W.compactSkywalkTickPostWidth i-2;
-    -((2^n:Nat):Int)  ≤  (SkywalkRails.step r).h  ∧  (SkywalkRails.step r).h  <  ((2^n:Nat):Int)  ∧ 
+    -((2^n:Nat):Int)  ≤  (SkywalkRails.step r).h  ∧  (SkywalkRails.step r).h  <  ((2^n:Nat):Int)  ∧
     -((2^n:Nat):Int)  ≤  (SkywalkRails.step r).k  ∧  (SkywalkRails.step r).k  <  ((2^n:Nat):Int) := by
   dsimp only
   have nw : W.compactSkywalkTickPostWidth i-2=510-i := by
@@ -63076,7 +63076,7 @@ theorem band_step_values (x p i : Nat) (hp0 : 0 < p) (hpo : p%2=1)
   rw [exp] at cap
   have abs := SkywalkRails.encode_abs_sum_bound G S z.u z.v (z.u+z.v) (Nat.le_refl _)
   rw [←enc] at abs
-  change |(SkywalkRails.step r).h|  ≤  ((z.u+z.v:Nat):Int)  ∧ 
+  change |(SkywalkRails.step r).h|  ≤  ((z.u+z.v:Nat):Int)  ∧
     |(SkywalkRails.step r).k|  ≤  ((z.u+z.v:Nat):Int) at abs
   have cap' : ((z.u+z.v:Nat):Int) < ((2^(510-i):Nat):Int) := by exact_mod_cast cap
   have ah := abs_le.mp abs.1
@@ -63091,7 +63091,7 @@ theorem repaired_output_shape (w : Nat → Wire) (hn : (skywalkPoolWires w).Nodu
     (hs : W.CompactSkywalkStage w (SkywalkRails.encode false false (x:Int) (p:Int)) i s.basis) :
     let L := W.compactSkywalkTickLayout w i;
     let n := W.compactSkywalkTickPostWidth i;
-    Shape (n-2) (regValue (L.half.take n) (run (W.repairedTick w i) m s).basis)  ∧ 
+    Shape (n-2) (regValue (L.half.take n) (run (W.repairedTick w i) m s).basis)  ∧
       Shape (n-2) (regValue (L.b.take n) (run (W.repairedTick w i) m s).basis) := by
   dsimp only
   have hgap : p+2^32 ≤ 2^256 := Nat.le_of_lt gap
@@ -63380,7 +63380,7 @@ theorem tick_eq (w : Nat → Wire) (hn : (skywalkPoolWires w).Nodup)
 def due (i : Nat) : Nat := if 255 ≤ i  ∧  i ≤ 286 then 1 else 0
 
 theorem tick_counts (w : Nat → Wire) (i : Nat) (hi : i < 512) (hn : (skywalkPoolWires w).Nodup) :
-    toffoliCount (tick w i)+due i=toffoliCount (W.repairedTick w i)  ∧ 
+    toffoliCount (tick w i)+due i=toffoliCount (W.repairedTick w i)  ∧
     measurementCount (tick w i)=measurementCount (W.repairedTick w i) := by
   by_cases band : 255 ≤ i  ∧  i ≤ 286
   · let L := W.compactSkywalkTickLayout w i
@@ -64890,8 +64890,8 @@ def count (i : Nat) : Nat → Nat
   | n+1 => due i+count (i+1) n
 
 theorem forward_metrics (i n : Nat) (hi : i+n ≤ 512) :
-    toffoliCount (forward i n)+count i n=toffoliCount (StackOB5.forward i n)  ∧ 
-    measurementCount (forward i n)=measurementCount (StackOB5.forward i n)  ∧ 
+    toffoliCount (forward i n)+count i n=toffoliCount (StackOB5.forward i n)  ∧
+    measurementCount (forward i n)=measurementCount (StackOB5.forward i n)  ∧
     Challenge.gateSlots (forward i n) ≤ Challenge.gateSlots (StackOB5.forward i n) := by
   induction n generalizing i with
   | zero => simp [forward,StackOB5.forward,count]

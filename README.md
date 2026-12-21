@@ -32,8 +32,28 @@ or that rely on executable checks rather than machine-checked proof.
 
 ## Scope of this version
 
+This branch provides two end-to-end formally verified distributed secp256k1 Shor submissions:
+
+### 1. 4-QPU Distributed Yukon #1 (`ShorECDLP.Entrant.Schedule27Distributed`) — Active Entrant
+
+Compiles the Yukon #1 secp256k1 ShorECDLP submission (`Schedule27Actual`, `1,355` logical qubits,
+`159,375,397` T-model) onto **4 QPUs** using a formally verified cat-entangler distributed compiler
+(`ShorECDLP/Submission/Entrant/DistributedCompiler.lean`) with **zero T-model overhead** and exact
+Born-mass preservation (`≥ 99 %`):
+
+- **QPU 0 (`341` qubits)**: `r0Prepare`, readout, reset, catalyst (`0` ebits for all of these)
+- **QPU 1 (`341` qubits)**: all 256 `pointX` wires + workspace
+- **QPU 2 (`341` qubits)**: `rootWire`, `bankW 17`, `hot8_1355`, `302/512` of `hot9_1355`, Y-blinding classical engines (`0` ebits for all 24 `k=16` fixups and classical Y-blinding)
+- **QPU 3 (`340` qubits)**: all 256 `pointY` wires + workspace
+- **Certified distributed bounds**: `tModel` = **159,375,397**; `allGates` = 1,054,000,000,000
+  (single-QPU `10¹²` Clifford-dominated slot bound + `6 × 9×10⁹` Clifford cat-entangler gates);
+  `entanglement` = 9,000,000,000 cross-QPU EPR pairs; `numQpus` = **4**; `maxQubitsPerQpu` = **341**;
+  `measurements` = 25,900,000,000.
+
+### 2. 3-QPU Distributed Naive Baseline (`ShorECDLP.Submission.Naive.Distributed.Certificate`)
+
 The `Submission/Naive` tree provides both the single-QPU Naive construction and the
-**3-QPU Distributed Naive secp256k1 baseline** (`ShorECDLP.Submission.Naive.Distributed.Certificate`):
+**3-QPU Distributed Naive secp256k1 baseline**:
 
 - **QPU 0 (Oracle Engine)**: 206,624 qubits
 - **QPU 1 (A-Register & IQFT-A)**: 258 qubits

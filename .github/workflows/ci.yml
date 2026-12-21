@@ -2,9 +2,9 @@ name: Lean CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, distributed]
   pull_request:
-    branches: [main]
+    branches: [main, distributed]
   workflow_dispatch:
 
 permissions:

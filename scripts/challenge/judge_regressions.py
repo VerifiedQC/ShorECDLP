@@ -81,7 +81,7 @@ def main():
                                     cwd=gate.ROOT, env=env, capture_output=True, text=True, timeout=120)
             if result.returncode:
                 raise AssertionError(f'{name}: fixture did not compile\n{result.stdout}\n{result.stderr}')
-            replay = gate.replay('ShorECDLP.Submission.Entrant', extra_path=root)
+            replay = gate.replay('ShorECDLP.Submission.Entrant.Main', extra_path=root)
             if replay.returncode:
                 raise AssertionError(f'{name}: valid kernel fixture did not replay\n{replay.stdout}\n{replay.stderr}')
             if name == 'NativeMetricOverride':
