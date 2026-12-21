@@ -6,8 +6,12 @@ import re
 import tempfile
 import gate
 
-PREFIX = "import ShorECDLP.Challenge.Contract\n"
+PREFIX = (
+    "import ShorECDLP.Challenge.Contract\n"
+    "import ShorECDLP.Challenge.Distributed\n"
+)
 ENTRY = "_root_.ShorECDLP.Challenge.StraightEntry"
+DIST_ENTRY = "_root_.ShorECDLP.Challenge.DistributedEntry"
 LAYOUT = "_root_.ShorECDLP.Challenge.DecodeLayout"
 COORDINATE_COPY = 'open ShorECDLP.Challenge\n\ndef copyCoordinateBits : (n start : Nat) → Straight 1 start (start+n)\n  | 0, start => by simpa using (Straight.done : Straight 1 start start)\n  | n+1, start => .gate (.whenBit ⟨0, if n < 256 then .x else .y, Fin.ofNat 256 n⟩ true (.X n))\n      (.measure n (by simpa [Nat.add_assoc, Nat.add_comm, Nat.add_left_comm] using copyCoordinateBits n (start+1)))\n\ndef copiedEntry : StraightEntry := ⟨[⟨⟨0, by decide⟩,⟨1, by decide⟩⟩],512,copyCoordinateBits 512 0⟩\n'
 CASES = {
@@ -50,6 +54,31 @@ CASES = {
         "def submitted : (ShorECDLP.Challenge.resources\n"
         "  (.unitary (List.replicate 7 (.P .forward 3 0)) .done)).tModel = 0 := by decide\n",
         "(ShorECDLP.Challenge.resources (.unitary (List.replicate 7 (.P .forward 3 0)) .done)).tModel = 0", False),
+    # Distributed multi-QPU challenge fixtures.
+    "ValidDistributed": (
+        f"def submitted : {DIST_ENTRY} := ⟨[[0], [1]], [], 0, .epr 0 1 .done⟩\n",
+        DIST_ENTRY, True),
+    "DistributedBranchLookup": (
+        f"def submitted : {DIST_ENTRY} := ⟨[[0]], [], 1, .measure 0 .done .done⟩\n",
+        DIST_ENTRY, False),
+    "DistributedFutureRecord": (
+        f"def submitted : {DIST_ENTRY} := ⟨[[0]], [], 0, .recordGate ⟨0, by decide⟩ true (.X 0) .done⟩\n",
+        DIST_ENTRY, False),
+    "DistributedGeneratorReadsQ": (
+        f"def submitted := fun (_Q : ShorECDLP.Secp256k1.Point) => (⟨[[0]], [], 0, .done⟩ : {DIST_ENTRY})\n",
+        DIST_ENTRY, False),
+    "DistributedEditableCounter": (
+        f"def submitted : {DIST_ENTRY} := {{ qpus := [], coefficients := [], finalCursor := 0, program := .done, counter := 0 }}\n",
+        DIST_ENTRY, False),
+    "FalseEntanglementScore": (
+        "def submitted : (ShorECDLP.Challenge.distributedResources [[0], [1]] (.epr 0 1 .done)).entanglement = 0 := by decide\n",
+        "(ShorECDLP.Challenge.distributedResources [[0], [1]] (.epr 0 1 .done)).entanglement = 0", False),
+    "FalseQpuCount": (
+        "def submitted : (ShorECDLP.Challenge.distributedResources [[0], [1]] .done).numQpus = 1 := by decide\n",
+        "(ShorECDLP.Challenge.distributedResources [[0], [1]] .done).numQpus = 1", False),
+    "FalseMaxQubits": (
+        "def submitted : (ShorECDLP.Challenge.distributedResources [[0, 1], [2]] .done).maxQubitsPerQpu = 1 := by decide\n",
+        "(ShorECDLP.Challenge.distributedResources [[0, 1], [2]] .done).maxQubitsPerQpu = 1", False),
 }
 # Pinned Lean diagnostics distinguish intended rejection from a typo/import error.
 EXPECTED_ERRORS = {
@@ -70,6 +99,16 @@ EXPECTED_ERRORS = {
                         "expected to have type ShorECDLP.Challenge.StraightEntry"),
     "FalseScore": ("Tactic `decide` proved that the proposition", "List.replicate 7",
                    ".tModel = 0", "is false"),
+    "DistributedBranchLookup": ("Function expected at", "DistributedStraight.measure 0",
+                                "applied to the argument .done"),
+    "DistributedFutureRecord": ("Tactic `decide` proved that the proposition", "0 < 0", "is false"),
+    "DistributedGeneratorReadsQ": ("Type mismatch",
+                                   "has type ShorECDLP.Secp256k1.Point → ShorECDLP.Challenge.DistributedEntry",
+                                   "expected to have type ShorECDLP.Challenge.DistributedEntry"),
+    "DistributedEditableCounter": ("`counter` is not a field", "ShorECDLP.Challenge.DistributedEntry"),
+    "FalseEntanglementScore": ("Tactic `decide` proved that the proposition", ".entanglement = 0", "is false"),
+    "FalseQpuCount": ("Tactic `decide` proved that the proposition", ".numQpus = 1", "is false"),
+    "FalseMaxQubits": ("Tactic `decide` proved that the proposition", ".maxQubitsPerQpu = 1", "is false"),
 }
 
 def require_diagnostic(name, output, fragments):

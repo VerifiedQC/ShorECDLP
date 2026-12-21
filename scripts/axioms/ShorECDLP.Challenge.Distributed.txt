@@ -1,0 +1,14 @@
+ShorECDLP.Challenge.DistributedCertificate.candidateChecks_le
+ShorECDLP.Challenge.DistributedCertificate.extend
+ShorECDLP.Challenge.DistributedCertificate.totalQubits_le
+ShorECDLP.Challenge.DistributedStraight.allGateCount_le
+ShorECDLP.Challenge.DistributedStraight.entanglementCount_eq
+ShorECDLP.Challenge.DistributedStraight.eprSlots_append
+ShorECDLP.Challenge.DistributedStraight.gateSlots_append
+ShorECDLP.Challenge.DistributedStraight.instantiate_placed
+ShorECDLP.Challenge.DistributedStraight.measurementCount
+ShorECDLP.Challenge.DistributedStraight.placed_append
+ShorECDLP.Challenge.DistributedStraight.tCount_le
+ShorECDLP.Challenge.DistributedStraight.tSlots_append
+ShorECDLP.Challenge.distributedResources
+ShorECDLP.Challenge.officialDistributedLimits

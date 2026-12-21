@@ -44,29 +44,34 @@ unsafe def main (args : List String) : IO UInt32 := do
     let entry := mkConst `ShorECDLP.Entrant.entry
     let layout := mkConst `ShorECDLP.Entrant.layout
     let bounds := mkConst `ShorECDLP.Entrant.bounds
-    checkType env entry (mkConst `ShorECDLP.Challenge.StraightEntry)
+    checkType env entry (mkConst `ShorECDLP.Challenge.DistributedEntry)
     checkType env layout (mkConst `ShorECDLP.Challenge.DecodeLayout)
-    checkType env bounds (mkConst `ShorECDLP.Challenge.Bounds)
+    checkType env bounds (mkConst `ShorECDLP.Challenge.DistributedBounds)
     let target := mkAppN (mkConst `ShorECDLP.Judge.acceptance) #[entry, layout, bounds]
     checkType env (mkConst `ShorECDLP.Entrant.certificate) target
     for name in [`ShorECDLP.Entrant.entry, `ShorECDLP.Entrant.layout,
         `ShorECDLP.Entrant.bounds, `ShorECDLP.Entrant.certificate] do
       checkAxioms env name
-    let t ← natValue env (field `ShorECDLP.Challenge.Bounds.tModel bounds)
-    let qubits ← natValue env (field `ShorECDLP.Challenge.Bounds.qubits bounds)
-    let measurements ← natValue env (field `ShorECDLP.Challenge.Bounds.measurements bounds)
-    let limits := mkConst `ShorECDLP.Challenge.officialLimits
-    let slots ← natValue env (field `ShorECDLP.Challenge.Limits.gateSlots limits)
-    let rows ← natValue env (field `ShorECDLP.Challenge.Limits.coefficientRows limits)
-    let candidates ← natValue env (field `ShorECDLP.Challenge.Limits.candidateChecks limits)
+    let t ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.tModel bounds)
+    let allGates ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.allGates bounds)
+    let entanglement ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.entanglement bounds)
+    let numQpus ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.numQpus bounds)
+    let maxQubitsPerQpu ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.maxQubitsPerQpu bounds)
+    let measurements ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.measurements bounds)
+    let limits := mkConst `ShorECDLP.Challenge.officialDistributedLimits
+    let slots ← natValue env (field `ShorECDLP.Challenge.DistributedLimits.gateSlots limits)
+    let entLimit ← natValue env (field `ShorECDLP.Challenge.DistributedLimits.entanglement limits)
+    let maxQpusLimit ← natValue env (field `ShorECDLP.Challenge.DistributedLimits.maxQpus limits)
+    let rows ← natValue env (field `ShorECDLP.Challenge.DistributedLimits.coefficientRows limits)
+    let candidates ← natValue env (field `ShorECDLP.Challenge.DistributedLimits.candidateChecks limits)
     let derived := mkAppN (mkConst `ShorECDLP.Judge.derive_diagnostics)
       #[entry, layout, bounds, mkConst `ShorECDLP.Entrant.certificate]
     let derivedBounds := mkAppN (mkConst `ShorECDLP.Challenge.ExtendedBounds.mk)
-      #[mkNatLit (t / 7), mkNatLit slots]
+      #[mkNatLit (t / 7), mkNatLit allGates]
     checkType env derived
       (mkAppN (mkConst `ShorECDLP.Judge.extendedAcceptance) #[entry, layout, bounds, derivedBounds])
     let mut toffoli := t / 7
-    let mut nonClifford := slots
+    let mut nonClifford := allGates
     let extraName := `ShorECDLP.Entrant.extendedBounds
     let certName := `ShorECDLP.Entrant.extendedCertificate
     if (env.find? extraName).isSome || (env.find? certName).isSome then
@@ -79,11 +84,19 @@ unsafe def main (args : List String) : IO UInt32 := do
       toffoli ← natValue env (field `ShorECDLP.Challenge.ExtendedBounds.toffoli extra)
       nonClifford ← natValue env (field `ShorECDLP.Challenge.ExtendedBounds.nonClifford extra)
     let report := Json.mkObj [
-      ("accepted", toJson true), ("score_tModel", toJson t),
-      ("qubits", toJson qubits), ("measurements", toJson measurements),
+      ("accepted", toJson true),
+      ("score_tModel", toJson t),
+      ("allGates", toJson allGates),
+      ("entanglement", toJson entanglement),
+      ("numQpus", toJson numQpus),
+      ("maxQubitsPerQpu", toJson maxQubitsPerQpu),
+      ("measurements", toJson measurements),
       ("toffoli_derived_upper_bound", toJson toffoli),
       ("nonClifford_derived_upper_bound", toJson nonClifford),
-      ("gateSlots_limit", toJson slots), ("coefficientRows_limit", toJson rows),
+      ("gateSlots_limit", toJson slots),
+      ("entanglement_limit", toJson entLimit),
+      ("maxQpus_limit", toJson maxQpusLimit),
+      ("coefficientRows_limit", toJson rows),
       ("candidateChecks_limit", toJson candidates)]
     IO.println report.compress
     return (0 : UInt32)

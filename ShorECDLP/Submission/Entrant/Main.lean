@@ -1,28 +1,18 @@
-import ShorECDLP.Submission.Naive.Challenge.NumericCertificate
-import ShorECDLP.Challenge.Official
+import ShorECDLP.Submission.Naive.Distributed.Certificate
+import ShorECDLP.Challenge.Distributed
 
-/-! EDITABLE. Example entrant: the Naive baseline.
-
-An entrant replaces this file (and may add files under `ShorECDLP/Submission/Entrant/`).
-It must define, in namespace `ShorECDLP.Entrant`, exactly:
-`entry`, `layout`, `bounds` and `certificate` with the types below. -/
+/-! EDITABLE. 3-QPU distributed Shor entrant for secp256k1 ECDLP. -/
 
 namespace ShorECDLP.Entrant
-open ShorECDLP.Challenge ShorECDLP.NaiveChallenge
+open ShorECDLP.Challenge ShorECDLP.NaiveDistributed
 noncomputable section
 
-def entry : StraightEntry := naiveRepeatedEntry
-def layout : DecodeLayout := repeatedDecodeLayout
-def bounds : Bounds := naiveNumericBounds
+def entry : DistributedEntry := distributedNaiveEntry
+def layout : DecodeLayout := distributedDecodeLayout
+def bounds : DistributedBounds := distributedNaiveBounds
 
-theorem certificate : Certificate officialLimits layout entry bounds :=
-  have h := naiveRepeatedEntry_numeric_certificate
-  { h with
-    gateBudget := h.gateBudget.trans (by simp [naiveNumericLimits, officialLimits])
-    recordBudget := h.recordBudget.trans (by simp [naiveNumericLimits, officialLimits])
-    tableBudget := h.tableBudget.trans (by simp [naiveNumericLimits, officialLimits])
-    candidateBudget := h.candidateBudget.trans
-      (by simp [naiveNumericLimits, officialLimits, budget55]) }
+theorem certificate : DistributedCertificate officialDistributedLimits layout entry bounds :=
+  distributedNaiveEntry_certificate
 
 end
 end ShorECDLP.Entrant

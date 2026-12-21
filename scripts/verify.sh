@@ -24,6 +24,7 @@ lake --wfail build
 lake env lean ShorECDLP/Challenge/Smoke.lean
 lake env lean ShorECDLP/Challenge/StraightSmoke.lean
 lake env lean ShorECDLP/Challenge/DecoderSmoke.lean
+lake env lean ShorECDLP/Challenge/DistributedSmoke.lean
 
 python3 scripts/challenge/gate.py --replay ShorECDLP.Challenge
 python3 scripts/challenge/regressions.py

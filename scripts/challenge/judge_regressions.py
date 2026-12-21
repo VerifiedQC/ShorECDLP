@@ -1,4 +1,5 @@
-"""Trusted Expr-level acceptance tests, including imported syntax and native overrides."""
+"""Trusted Expr-level acceptance tests for the distributed challenge,
+including imported syntax and native overrides."""
 import json
 import shutil
 from pathlib import Path
@@ -6,50 +7,59 @@ import subprocess
 import tempfile
 import gate
 
-PREFIX = '''import ShorECDLP.Submission.Naive.Challenge.NumericCertificate
-import ShorECDLP.Challenge.Official
-import ShorECDLP.Challenge.ExtendedContract
-open ShorECDLP.Challenge ShorECDLP.NaiveChallenge
+# NOTE: If the compiled Naive distributed baseline adjusts exact per-round
+# gate-slot or measurement counts, sync EXPECTED_ALL_GATES, EXPECTED_MEASUREMENTS,
+# and EXPECTED_EXTENDED_NONCLIFFORD with ShorECDLP.NaiveDistributed.
+EXPECTED_T_MODEL = 8918039383771648
+EXPECTED_ALL_GATES = 3620864829683712
+EXPECTED_ENTANGLEMENT = 26624
+EXPECTED_NUM_QPUS = 3
+EXPECTED_MAX_QUBITS_PER_QPU = 206624
+EXPECTED_MEASUREMENTS = 5452200
+EXPECTED_TOFFOLI_UPPER = 1274005626253092
+EXPECTED_EXTENDED_NONCLIFFORD = 3620864829683712
+EXPECTED_GATE_SLOTS_LIMIT = 4000000000000000
+EXPECTED_ENTANGLEMENT_LIMIT = 4000000000000000
+EXPECTED_MAX_QPUS_LIMIT = 1000000
+EXPECTED_COEFFICIENT_ROWS_LIMIT = 983040
+EXPECTED_CANDIDATE_CHECKS_LIMIT = 56 * (2**49 + 2)
+
+PREFIX = '''import ShorECDLP.Submission.Naive.Distributed.Certificate
+import ShorECDLP.Challenge.Distributed
+open ShorECDLP.Challenge ShorECDLP.NaiveDistributed
 '''
-REAL_CERT = '''theorem certificate : Certificate officialLimits layout entry bounds :=
-  have h := naiveRepeatedEntry_numeric_certificate
-  { h with
-    gateBudget := h.gateBudget.trans (by simp [naiveNumericLimits, officialLimits])
-    recordBudget := h.recordBudget.trans (by simp [naiveNumericLimits, officialLimits])
-    tableBudget := h.tableBudget.trans (by simp [naiveNumericLimits, officialLimits])
-    candidateBudget := h.candidateBudget.trans
-      (by simp [naiveNumericLimits, officialLimits, budget55]) }
+REAL_CERT = '''theorem certificate : DistributedCertificate officialDistributedLimits layout entry bounds :=
+  distributedNaiveEntry_certificate
 '''
 ENTRY = '''namespace ShorECDLP.Entrant
 noncomputable section
-def entry : StraightEntry := naiveRepeatedEntry
-def layout : DecodeLayout := repeatedDecodeLayout
+def entry : DistributedEntry := distributedNaiveEntry
+def layout : DecodeLayout := distributedDecodeLayout
 '''
 END = '\nend\nend ShorECDLP.Entrant\n'
 MACRO = '''macro_rules
-  | `(term| _root_.ShorECDLP.Challenge.Certificate $_ $_ $_ $_) => `(True)
+  | `(term| _root_.ShorECDLP.Challenge.DistributedCertificate $_ $_ $_ $_) => `(True)
 '''
 CASES = [
-    ('ValidCertificate', PREFIX + ENTRY + 'def bounds : Bounds := naiveNumericBounds\n' + REAL_CERT + END, True),
+    ('ValidCertificate', PREFIX + ENTRY + 'def bounds : DistributedBounds := distributedNaiveBounds\n' + REAL_CERT + END, True),
     ('MacroZeroScore', PREFIX + MACRO + ENTRY +
-     'def bounds : Bounds := ⟨0, 0, 0⟩\ntheorem certificate : True := True.intro\n' + END +
-     'theorem legacyAccepted : _root_.ShorECDLP.Challenge.Certificate '
-     'ShorECDLP.Challenge.officialLimits ShorECDLP.Entrant.layout '
+     'def bounds : DistributedBounds := ⟨0, 0, 0, 1, 0, 0⟩\ntheorem certificate : True := True.intro\n' + END +
+     'theorem legacyAccepted : _root_.ShorECDLP.Challenge.DistributedCertificate '
+     'ShorECDLP.Challenge.officialDistributedLimits ShorECDLP.Entrant.layout '
      'ShorECDLP.Entrant.entry ShorECDLP.Entrant.bounds := ShorECDLP.Entrant.certificate\n', False),
-    ('AxiomCertificate', PREFIX + ENTRY + 'def bounds : Bounds := ⟨0, 0, 0⟩\n' +
-     'axiom certificate : Certificate officialLimits layout entry bounds\n' + END, False),
+    ('AxiomCertificate', PREFIX + ENTRY + 'def bounds : DistributedBounds := ⟨0, 0, 0, 1, 0, 0⟩\n' +
+     'axiom certificate : DistributedCertificate officialDistributedLimits layout entry bounds\n' + END, False),
     ('NativeMetricOverride', PREFIX + '''namespace ShorECDLP.Entrant
-def fakeBounds : Bounds := ⟨0, 0, 0⟩
-@[implemented_by fakeBounds] def bounds : Bounds := naiveNumericBounds
+def fakeBounds : DistributedBounds := ⟨0, 0, 0, 0, 0, 0⟩
+@[implemented_by fakeBounds] def bounds : DistributedBounds := distributedNaiveBounds
 end ShorECDLP.Entrant
 ''' + ENTRY + REAL_CERT + END, True),
-    ('ValidTighterDiagnostics', PREFIX.replace('Naive.Challenge.NumericCertificate',
-        'Naive.Challenge.ExtendedCertificate') + ENTRY +
-     'def bounds : Bounds := naiveNumericBounds\n' + REAL_CERT +
-     'def extendedBounds : ExtendedBounds := naiveExtendedBounds\n' +
-     'theorem extendedCertificate : ExtendedCertificate officialLimits layout entry bounds extendedBounds :=\n'
-     '  ⟨certificate, naiveRepeatedEntry_extended_certificate.diagnostics⟩\n' + END, True),
-    ('WrongExtendedCertificate', PREFIX + ENTRY + 'def bounds : Bounds := naiveNumericBounds\n' +
+    ('ValidTighterDiagnostics', PREFIX + ENTRY +
+     'def bounds : DistributedBounds := distributedNaiveBounds\n' + REAL_CERT +
+     'def extendedBounds : ExtendedBounds := distributedNaiveExtendedBounds\n'
+     'theorem extendedCertificate : DistributedExtendedCertificate officialDistributedLimits layout entry bounds extendedBounds :=\n'
+     '  distributedNaiveEntry_extended_certificate\n' + END, True),
+    ('WrongExtendedCertificate', PREFIX + ENTRY + 'def bounds : DistributedBounds := distributedNaiveBounds\n' +
      REAL_CERT + 'def extendedBounds : ExtendedBounds := ⟨0, 0⟩\n'
      'theorem extendedCertificate : True := True.intro\n' + END, False),
 ]
@@ -78,9 +88,17 @@ def main():
                 runtime_env = env.copy()
                 runtime_env['LEAN_PATH'] = str(root) + ':' + env['LEAN_PATH']
                 native = subprocess.run([str(lean), '--stdin'],
-                    input='import ShorECDLP.Submission.Entrant.Main\n#eval ShorECDLP.Entrant.bounds.tModel\n',
+                    input=(
+                        'import ShorECDLP.Submission.Entrant.Main\n'
+                        '#eval (ShorECDLP.Entrant.bounds.tModel, '
+                        'ShorECDLP.Entrant.bounds.allGates, '
+                        'ShorECDLP.Entrant.bounds.entanglement, '
+                        'ShorECDLP.Entrant.bounds.numQpus, '
+                        'ShorECDLP.Entrant.bounds.maxQubitsPerQpu, '
+                        'ShorECDLP.Entrant.bounds.measurements)\n'
+                    ),
                     cwd=gate.ROOT, env=runtime_env, capture_output=True, text=True, timeout=120)
-                if native.returncode or native.stdout.strip() != '0':
+                if native.returncode or native.stdout.strip() != '(0, 0, 0, 0, 0, 0)':
                     raise AssertionError(f'native override fixture not active: {native.stdout} {native.stderr}')
             result = subprocess.run([str(lean), '--run', str(judge), str(root)],
                                     cwd=gate.ROOT, env=env, capture_output=True, text=True, timeout=120)
@@ -88,12 +106,24 @@ def main():
                 if result.returncode:
                     raise AssertionError(f'{name}: rejected\n{result.stdout}\n{result.stderr}')
                 data = json.loads(result.stdout)
-                assert data['accepted'] is True
-                assert data['score_tModel'] == 8918039383771648, data
-                assert data['qubits'] == 206624, data
-                assert data['measurements'] == 5385536, data
-                assert data['toffoli_derived_upper_bound'] == 1274005626253092, data
-                assert data['nonClifford_derived_upper_bound'] == (3620864829523968 if name == 'ValidTighterDiagnostics' else 4000000000000000), data
+                assert data['accepted'] is True, data
+                assert data['score_tModel'] == EXPECTED_T_MODEL, data
+                assert data['allGates'] == EXPECTED_ALL_GATES, data
+                assert data['entanglement'] == EXPECTED_ENTANGLEMENT, data
+                assert data['numQpus'] == EXPECTED_NUM_QPUS, data
+                assert data['maxQubitsPerQpu'] == EXPECTED_MAX_QUBITS_PER_QPU, data
+                assert data['measurements'] == EXPECTED_MEASUREMENTS, data
+                assert data['toffoli_derived_upper_bound'] == EXPECTED_TOFFOLI_UPPER, data
+                assert data['nonClifford_derived_upper_bound'] == (
+                    EXPECTED_EXTENDED_NONCLIFFORD
+                    if name == 'ValidTighterDiagnostics'
+                    else EXPECTED_ALL_GATES
+                ), data
+                assert data['gateSlots_limit'] == EXPECTED_GATE_SLOTS_LIMIT, data
+                assert data['entanglement_limit'] == EXPECTED_ENTANGLEMENT_LIMIT, data
+                assert data['maxQpus_limit'] == EXPECTED_MAX_QPUS_LIMIT, data
+                assert data['coefficientRows_limit'] == EXPECTED_COEFFICIENT_ROWS_LIMIT, data
+                assert data['candidateChecks_limit'] == EXPECTED_CANDIDATE_CHECKS_LIMIT, data
             else:
                 expected = 'wrong kernel type' if name in ('MacroZeroScore', 'WrongExtendedCertificate') else 'non-allowlisted axiom'
                 if result.returncode != 1 or expected not in result.stderr:

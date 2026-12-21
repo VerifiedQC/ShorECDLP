@@ -53,6 +53,8 @@ import ShorECDLP.Framework.Quantum.CoherentRefinement
 import ShorECDLP.Framework.Quantum.MeasurementUncompute
 import ShorECDLP.Framework.Quantum.Measurement
 import ShorECDLP.Framework.Repetition
+import ShorECDLP.Framework.Distributed
+import ShorECDLP.Framework.DistributedTeleport
 import ShorECDLP.Math.All
 import ShorECDLP.Submission.Naive.All
 import ShorECDLP.Judge.Main
@@ -62,9 +64,11 @@ import ShorECDLP.Submission.«2607_13816».All
 import ShorECDLP.Challenge.Template
 import ShorECDLP.Challenge.StraightLine
 import ShorECDLP.Challenge.Contract
+import ShorECDLP.Challenge.Distributed
 import ShorECDLP.Challenge.Smoke
 import ShorECDLP.Challenge.StraightSmoke
 import ShorECDLP.Challenge.DecoderSmoke
+import ShorECDLP.Challenge.DistributedSmoke
 
 import ShorECDLP.Submission.Naive.Challenge.Readout
 import ShorECDLP.Submission.Naive.Challenge.Probability
@@ -87,6 +91,10 @@ import ShorECDLP.Submission.Naive.Challenge.NumericLengths
 import ShorECDLP.Submission.Naive.Challenge.NumericCertificate
 import ShorECDLP.Challenge.ExtendedContract
 import ShorECDLP.Submission.Naive.Challenge.ExtendedCertificate
+import ShorECDLP.Submission.Naive.Distributed.Layout
+import ShorECDLP.Submission.Naive.Distributed.Teleport
+import ShorECDLP.Submission.Naive.Distributed.Round
+import ShorECDLP.Submission.Naive.Distributed.Certificate
 
 import ShorECDLP.Challenge.PointFields
 import ShorECDLP.Submission.«2607_13816».Challenge.CertificateAssembly

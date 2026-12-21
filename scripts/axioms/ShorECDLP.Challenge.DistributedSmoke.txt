@@ -1,0 +1,7 @@
+ShorECDLP.Challenge.DistributedSmoke.crossQpu_cx_not_placed
+ShorECDLP.Challenge.DistributedSmoke.sameQpu_epr_not_placed
+ShorECDLP.Challenge.DistributedSmoke.sharedWire_qpus_not_nodup
+ShorECDLP.Challenge.DistributedSmoke.teleportSmokeProgram_placed
+ShorECDLP.Challenge.DistributedSmoke.teleportSmokeProgram_run
+ShorECDLP.Challenge.DistributedSmoke.teleportSmoke_bornMass_eq_one
+ShorECDLP.Challenge.DistributedSmoke.zObserve2_bornMass_true

@@ -1,0 +1,5 @@
+ShorECDLP.NaiveDistributed.distributedQpus_flatten
+ShorECDLP.NaiveDistributed.distributedQpus_length
+ShorECDLP.NaiveDistributed.distributedQpus_nodup
+ShorECDLP.NaiveDistributed.distributedQpus_nonempty
+ShorECDLP.NaiveDistributed.distributedQpus_peak
