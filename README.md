@@ -34,21 +34,29 @@ or that rely on executable checks rather than machine-checked proof.
 
 This branch provides two end-to-end formally verified distributed secp256k1 Shor submissions:
 
-### 1. 4-QPU Distributed Yukon #1 (`ShorECDLP.Entrant.Schedule27Distributed`) — Active Entrant
+### 1. 8-QPU Batched Distributed Yukon #1 (`ShorECDLP.Entrant.Schedule27Distributed`) — Active Entrant
 
 Compiles the Yukon #1 secp256k1 ShorECDLP submission (`Schedule27Actual`, `1,355` logical qubits,
-`159,375,397` T-model) onto **4 QPUs** using a formally verified cat-entangler distributed compiler
-(`ShorECDLP/Submission/Entrant/DistributedCompiler.lean`) with **zero T-model overhead** and exact
+`159,375,397` T-model) onto **8 balanced QPUs** (`maxQubitsPerQpu = 172` — **half** the per-QPU
+capacity of the 4-QPU version and **7.9× smaller** than single-QPU Yukon #1) using a formally
+verified **Shared-Control Cat-State Batched Distributed Compiler**
+(`ShorECDLP/Submission/Entrant/BatchedCompiler.lean`), simultaneously cutting inter-QPU
+entanglement by **5.6×** (`9.0B → 1.6B` EPR pairs) with **zero T-model overhead** and exact
 Born-mass preservation (`≥ 99 %`):
 
-- **QPU 0 (`341` qubits)**: `r0Prepare`, readout, reset, catalyst (`0` ebits for all of these)
-- **QPU 1 (`341` qubits)**: all 256 `pointX` wires + workspace
-- **QPU 2 (`341` qubits)**: `rootWire`, `bankW 17`, `hot8_1355`, `302/512` of `hot9_1355`, Y-blinding classical engines (`0` ebits for all 24 `k=16` fixups and classical Y-blinding)
-- **QPU 3 (`340` qubits)**: all 256 `pointY` wires + workspace
-- **Certified distributed bounds**: `tModel` = **159,375,397**; `allGates` = 1,054,000,000,000
-  (single-QPU `10¹²` Clifford-dominated slot bound + `6 × 9×10⁹` Clifford cat-entangler gates);
-  `entanglement` = 9,000,000,000 cross-QPU EPR pairs; `numQpus` = **4**; `maxQubitsPerQpu` = **341**;
-  `measurements` = 25,900,000,000.
+- **QPU 0 (`172` qubits)**: global control & unary-address hub (`qWire`, `yWire`, `rootWire`, `guardWire`, `bankW 17`, `pathBank15`, `fixPaths`, `fixScratch`, `ybCl0/1`, `r0Prepare` / readout / reset)
+- **QPUs 1–4 (`172, 172, 171, 171` qubits)**: 64-bit limb-aligned slices of `pointX` + `pointY` + arithmetic workspace
+- **QPUs 5–7 (`171, 171, 171` qubits)**: `hot8`/`hot9` measured-clear target banks & Y-blinding workspace
+- **Certified distributed bounds**: `tModel` = **159,375,397**; `allGates` = **1,010,000,000,000**;
+  `entanglement` = **1,600,000,000** cross-QPU EPR pairs; `numQpus` = **8**;
+  `maxQubitsPerQpu` = **172** (`1,371` total qubits = `1,355` data + `16` comm ancillae);
+  `measurements` = **11,100,000,000**.
+
+| Configuration | `numQpus` | Total Qubits | `maxQubitsPerQpu` | `tModel` | `entanglement` (EPR) | `allGates` | `measurements` |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Yukon #1 Single-QPU | 1 | 1,355 | 1,355 | 159,375,397 | 0 | ≤ 1,000B | 7.9B |
+| 4-QPU Unbatched (`a640371`) | 4 | 1,363 | 341 | 159,375,397 | 9,000,000,000 | 1,054B | 25.9B |
+| **8-QPU Batched (Active)** | **8** | **1,371** | **172** | **159,375,397** | **1,600,000,000** | **1,010B** | **11.1B** |
 
 ### 2. 3-QPU Distributed Naive Baseline (`ShorECDLP.Submission.Naive.Distributed.Certificate`)
 

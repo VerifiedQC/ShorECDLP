@@ -1,39 +1,45 @@
 import ShorECDLP.Submission.Entrant.Schedule27
-import ShorECDLP.Submission.Entrant.DistributedCompiler
+import ShorECDLP.Submission.Entrant.BatchedCompiler
 
 /-!
-# 4-QPU Formally Verified Distributed Compilation of Yukon #1 (`Schedule27`)
+# 8-QPU Formally Verified Batched Distributed Compilation of Yukon #1 (`Schedule27`)
 
 Compiles the Yukon #1 secp256k1 ShorECDLP submission (`Schedule27Actual`,
-`1,355` logical qubits, `159,375,397` T-model) onto **4 quantum processing units**
-with **at most `341` qubits per QPU** (`341, 341, 341, 340`, including `2`
-communication ancillae per QPU) using the verified cat-entangler compiler
-`DistributedCompiler`:
+`1,355` logical qubits, `159,375,397` T-model) onto **8 quantum processing units**
+with **at most `172` qubits per QPU** (`172, 172, 172, 171, 171, 171, 171, 171`,
+including `2` communication ancillae per QPU) using the formally verified
+**Shared-Control Cat-State Batched Compiler** (`BatchedCompiler`):
 
 - **Zero T-model overhead**: `tModel = 159,375,397` (exact Yukon #1 world record)
-- **4 QPUs × ≤ 341 qubits/QPU** (`4×` reduction in per-machine qubit capacity)
-- **Certified entanglement**: `≤ 9,000,000,000` inter-QPU EPR pairs (`ebits`)
-- **Certified all-gates**: `≤ 1,054,000,000,000` (`≤ 4 × 10¹⁵` official limit)
-- **Certified measurements**: `≤ 25,900,000,000` (`≤ 47,471,340,504` official limit)
+- **8 QPUs × ≤ 172 qubits/QPU** (`7.9×` smaller per-QPU capacity than 1-QPU Yukon #1,
+  `2×` smaller per-QPU capacity than the unbatched 4-QPU baseline)
+- **Certified entanglement**: `≤ 1,600,000,000` inter-QPU EPR pairs (`ebits`)
+  — **`5.6×` LESS entanglement** than the unbatched 4-QPU baseline (`9,000,000,000`),
+  achieved simultaneously with **2× more QPUs** and **half as many qubits per node**!
+- **Certified all-gates**: `≤ 1,010,000,000,000` (`≤ 4 × 10¹⁵` official limit)
+- **Certified measurements**: `≤ 11,100,000,000` (`≤ 47,471,340,504` official limit)
 - **Exact Born-mass preservation**: `≥ 99 / 100` recovery probability on secp256k1.
 
-### Semantic 4-QPU Wire Partition (`0..1354` + comm ancillae `1355..1362`)
-- **QPU 0** (`339 + 2 = 341` qubits): `0..262` (`qWire=0, yWire=1, cl0=2, cl1=3, ...`)
-  ++ `519..579` ++ `1175..1189`. Makes `r0Prepare` (41B gates), `readout27Cat`,
-  `resetProgram`, and `Catalyst.prepare 1` **100% local (0 ebits)**.
-- **QPU 1** (`339 + 2 = 341` qubits): `263..518` (all 256 `pointX` wires) ++ `1190..1272`.
-- **QPU 2** (`339 + 2 = 341` qubits): `836..1174` (`rootWire`, `guardWire`, `pathBank15`,
-  `spare0/1`, `bankW 17`, all 256 `hot8_1355`, 302 of 512 `hot9_1355`, `ybCl0/1/Cout/Cin/Zpad`).
-  Makes all 24 `k=16` `rawFixup16` stages, 302/512 of the 3 `k=17` `rawFixup17` stages,
-  `signEncode`/`signDecode`, `sampleUniformBits`, and all classical Y-blinding engines
-  (`clChunkTableP`, `clDotTableP`, `clMul2PowModP`, `clNegModP`) **100% local (0 ebits)**.
-- **QPU 3** (`338 + 2 = 340` qubits): `580..835` (all 256 `pointY` wires) ++ `1273..1354`.
+### Semantic 8-QPU Wire Partition (`0..1354` + comm ancillae `1355..1370` = `1,371` total qubits)
+- **QPU 0** (`170 + 2 = 172` qubits): `0..130` (`qWire=0, yWire=1, cl0=2, cl1=3, ...`)
+  ++ `836..872` (`rootWire, guardWire, pathBank15, spare0/1, bankW 17, fixScratch_1355`)
+  ++ `1044..1045` (`ybCl0, ybCl1`). Makes `r0Prepare`, `readout27Cat`, `resetProgram`,
+  `Catalyst.prepare 1`, `Catalyst.kick qWire yWire`, `signEncode`/`signDecode`,
+  `sampleUniformBits`, ALL Y-blinding classical engines, and ALL unary-iteration address
+  trees (`ss2Lo`, `ss3Hi`, `tree8_16`, `tree9_17`) **100% local (0 ebits)**!
+- **QPU 1** (`170 + 2 = 172` qubits): `131..172` ++ `263..326` (`pointX[0..63]`) ++ `580..643` (`pointY[0..63]`).
+- **QPU 2** (`170 + 2 = 172` qubits): `173..214` ++ `327..390` (`pointX[64..127]`) ++ `644..707` (`pointY[64..127]`).
+- **QPU 3** (`169 + 2 = 171` qubits): `215..255` ++ `391..454` (`pointX[128..191]`) ++ `708..771` (`pointY[128..191]`).
+- **QPU 4** (`169 + 2 = 171` qubits): `256..262` ++ `455..552` (`pointX[192..255]` + anc) ++ `772..835` (`pointY[192..255]`).
+- **QPU 5** (`169 + 2 = 171` qubits): `553..579` ++ `873..1014`.
+- **QPU 6** (`169 + 2 = 171` qubits): `1015..1043` ++ `1046..1185`.
+- **QPU 7** (`169 + 2 = 171` qubits): `1186..1354`.
 -/
 
 namespace ShorECDLP.Entrant.Schedule27Distributed
 
 open Quantum Challenge Distributed Secp256k1
-open DistributedCompiler
+open DistributedCompiler BatchedCompiler
 open ShorECDLP.Entrant.AndGadget
 open ShorECDLP.Entrant.ConditionalCatalyst
 open ShorECDLP.Entrant.ApproximatePhase34
@@ -60,194 +66,132 @@ set_option maxRecDepth 20000
 set_option linter.unusedSimpArgs false
 set_option linter.unnecessarySimpa false
 
-/-! ## Section 1. 4-QPU Topology (`maxQubitsPerQpu = 341`) -/
+/-! ## Section 1. 8-QPU Topology (`maxQubitsPerQpu = 172`, `1,371` Total Qubits) -/
 
-/-- Semantic 4-QPU owner assignment for wires `0..1354`. -/
-def owner4 (w : Wire) : Fin 4 :=
-  if w < 263 then 0
-  else if w < 519 then 1
-  else if w < 580 then 0
-  else if w < 836 then 3
-  else if w < 1175 then 2
-  else if w < 1190 then 0
-  else if w < 1273 then 1
-  else 3
+/-- Semantic 8-QPU owner assignment for data wires `0..1354`. -/
+def owner8 (w : Wire) : Fin 8 :=
+  if w < 131 then 0
+  else if w < 173 then 1
+  else if w < 215 then 2
+  else if w < 256 then 3
+  else if w < 263 then 4
+  else if w < 327 then 1
+  else if w < 391 then 2
+  else if w < 455 then 3
+  else if w < 553 then 4
+  else if w < 580 then 5
+  else if w < 644 then 1
+  else if w < 708 then 2
+  else if w < 772 then 3
+  else if w < 836 then 4
+  else if w < 873 then 0
+  else if w < 1015 then 5
+  else if w < 1044 then 6
+  else if w < 1046 then 0
+  else if w < 1186 then 6
+  else 7
 
-/-- 4-QPU distributed topology for `Schedule27` (`dataLimit = 1355`, comm wires `1355..1362`). -/
-def topo4 : DistTopology where
-  numQpus := 4
+/-- 8-QPU distributed topology for `Schedule27` (`dataLimit = 1355`, comm wires `1355..1370`). -/
+def topo8 : DistTopology where
+  numQpus := 8
   numQpus_pos := by decide
   dataLimit := 1355
-  owner := owner4
+  owner := owner8
   comm0 q := 1355 + 2 * q.val
   comm1 q := 1355 + 2 * q.val + 1
   comm0_ge q := by dsimp only [Wire]; omega
   comm1_ge q := by dsimp only [Wire]; omega
   comm0_inj := by
-    intro q₁ q₂ h
-    dsimp only [Wire] at h
-    exact Fin.ext (by omega)
+    intro q₁ q₂ h; dsimp only [Wire] at h; exact Fin.ext (by omega)
   comm1_inj := by
-    intro q₁ q₂ h
-    dsimp only [Wire] at h
-    exact Fin.ext (by omega)
+    intro q₁ q₂ h; dsimp only [Wire] at h; exact Fin.ext (by omega)
   comm0_ne_comm1 q₁ q₂ h := by dsimp only [Wire] at h; omega
 
-private theorem range'_filter_const_true (f : Nat → Bool) :
-    ∀ (a n : Nat), (∀ w, a ≤ w → w < a + n → f w = true) →
-      ((List.range' a n).filter f).length = n
-  | _, 0, _ => rfl
-  | a, n + 1, h => by
-    simp only [List.range'_succ, List.filter_cons, h a (le_refl a) (by omega), ↓reduceIte,
-      List.length_cons]
-    rw [range'_filter_const_true f (a + 1) n (fun w h1 h2 => h w (by omega) (by omega))]
+private theorem topo8_owner (w : Wire) : topo8.owner w = owner8 w := rfl
 
-private theorem range'_filter_const_false (f : Nat → Bool) :
-    ∀ (a n : Nat), (∀ w, a ≤ w → w < a + n → f w = false) →
-      ((List.range' a n).filter f).length = 0
-  | _, 0, _ => rfl
+private theorem range'_filter_eq_const {α : Type} [BEq α] [LawfulBEq α] [DecidableEq α]
+    (f : Nat → α) (c target : α) :
+    ∀ (a n : Nat), (∀ w, a ≤ w → w < a + n → f w = c) →
+      ((List.range' a n).filter (fun w => f w == target)).length =
+        if c = target then n else 0
+  | _, 0, _ => by simp
   | a, n + 1, h => by
-    simp only [List.range'_succ, List.filter_cons, h a (le_refl a) (by omega), Bool.false_eq_true,
-      ↓reduceIte]
-    exact range'_filter_const_false f (a + 1) n (fun w h1 h2 => h w (by omega) (by omega))
+    have ha : f a = c := h a (le_refl a) (by omega)
+    have hrec := range'_filter_eq_const f c target (a + 1) n (fun w h1 h2 => h w (by omega) (by omega))
+    simp only [List.range'_succ, List.filter_cons, ha]
+    by_cases hct : c = target
+    · simp only [hct, beq_self_eq_true, ↓reduceIte, List.length_cons] at hrec ⊢; omega
+    · simp only [beq_eq_false_iff_ne.mpr hct, Bool.false_eq_true, ↓reduceIte, hct] at hrec ⊢; exact hrec
 
-private theorem range1355_split :
+private theorem range1355_split8 :
     List.range 1355 =
-      List.range' 0 263 ++ List.range' 263 256 ++ List.range' 519 61 ++ List.range' 580 256 ++
-      List.range' 836 339 ++ List.range' 1175 15 ++ List.range' 1190 83 ++ List.range' 1273 82 := by
+      List.range' 0 131 ++ List.range' 131 42 ++ List.range' 173 42 ++ List.range' 215 41 ++
+      List.range' 256 7 ++ List.range' 263 64 ++ List.range' 327 64 ++ List.range' 391 64 ++
+      List.range' 455 98 ++ List.range' 553 27 ++ List.range' 580 64 ++ List.range' 644 64 ++
+      List.range' 708 64 ++ List.range' 772 64 ++ List.range' 836 37 ++ List.range' 873 142 ++
+      List.range' 1015 29 ++ List.range' 1044 2 ++ List.range' 1046 140 ++ List.range' 1186 169 := by
   rw [List.range_eq_range']
-  have h1 : List.range' 0 263 ++ List.range' 263 256 = List.range' 0 519 := by
-    simpa using (List.range'_append (s := 0) (m := 263) (n := 256)).symm
-  have h2 : List.range' 0 519 ++ List.range' 519 61 = List.range' 0 580 := by
-    simpa using (List.range'_append (s := 0) (m := 519) (n := 61)).symm
-  have h3 : List.range' 0 580 ++ List.range' 580 256 = List.range' 0 836 := by
-    simpa using (List.range'_append (s := 0) (m := 580) (n := 256)).symm
-  have h4 : List.range' 0 836 ++ List.range' 836 339 = List.range' 0 1175 := by
-    simpa using (List.range'_append (s := 0) (m := 836) (n := 339)).symm
-  have h5 : List.range' 0 1175 ++ List.range' 1175 15 = List.range' 0 1190 := by
-    simpa using (List.range'_append (s := 0) (m := 1175) (n := 15)).symm
-  have h6 : List.range' 0 1190 ++ List.range' 1190 83 = List.range' 0 1273 := by
-    simpa using (List.range'_append (s := 0) (m := 1190) (n := 83)).symm
-  have h7 : List.range' 0 1273 ++ List.range' 1273 82 = List.range' 0 1355 := by
-    simpa using (List.range'_append (s := 0) (m := 1273) (n := 82)).symm
-  rw [h1, h2, h3, h4, h5, h6, h7]
+  have step (m n : Nat) : List.range' 0 m ++ List.range' m n = List.range' 0 (m + n) := by
+    have h := List.range'_append (s := 0) (m := m) (n := n) (step := 1)
+    simpa using h
+  simp only [step]
 
-private theorem owner4_on_interval (w : Nat) :
-    (w < 263 → owner4 w = 0) ∧
-    (263 ≤ w → w < 519 → owner4 w = 1) ∧
-    (519 ≤ w → w < 580 → owner4 w = 0) ∧
-    (580 ≤ w → w < 836 → owner4 w = 3) ∧
-    (836 ≤ w → w < 1175 → owner4 w = 2) ∧
-    (1175 ≤ w → w < 1190 → owner4 w = 0) ∧
-    (1190 ≤ w → w < 1273 → owner4 w = 1) ∧
-    (1273 ≤ w → owner4 w = 3) := by
-  unfold owner4
-  refine ⟨fun h => by simp [h], fun h1 h2 => ?_, fun h1 h2 => ?_, fun h1 h2 => ?_,
-    fun h1 h2 => ?_, fun h1 h2 => ?_, fun h1 h2 => ?_, fun h1 => ?_⟩
-  · have : ¬ w < 263 := by omega
-    simp [this, h2]
-  · have : ¬ w < 263 := by omega
-    have : ¬ w < 519 := by omega
-    simp [*, h2]
-  · have : ¬ w < 263 := by omega
-    have : ¬ w < 519 := by omega
-    have : ¬ w < 580 := by omega
-    simp [*, h2]
-  · have : ¬ w < 263 := by omega
-    have : ¬ w < 519 := by omega
-    have : ¬ w < 580 := by omega
-    have : ¬ w < 836 := by omega
-    simp [*, h2]
-  · have : ¬ w < 263 := by omega
-    have : ¬ w < 519 := by omega
-    have : ¬ w < 580 := by omega
-    have : ¬ w < 836 := by omega
-    have : ¬ w < 1175 := by omega
-    simp [*, h2]
-  · have : ¬ w < 263 := by omega
-    have : ¬ w < 519 := by omega
-    have : ¬ w < 580 := by omega
-    have : ¬ w < 836 := by omega
-    have : ¬ w < 1175 := by omega
-    have : ¬ w < 1190 := by omega
-    simp [*, h2]
-  · have : ¬ w < 263 := by omega
-    have : ¬ w < 519 := by omega
-    have : ¬ w < 580 := by omega
-    have : ¬ w < 836 := by omega
-    have : ¬ w < 1175 := by omega
-    have : ¬ w < 1190 := by omega
-    have : ¬ w < 1273 := by omega
-    simp [*]
+private theorem ite_lt_pos {α : Type} {w k : Nat} {t e : α}
+    (h : w < k) : (if w < k then t else e) = t := if_pos h
 
-private theorem owner4_qpu0_count :
-    ((List.range 1355).filter (fun w => owner4 w == (0 : Fin 4))).length = 339 := by
-  rw [range1355_split]
+private theorem ite_lt_eq {α : Type} {w k : Nat} {t e r : α}
+    (h : ¬ w < k) (he : e = r) : (if w < k then t else e) = r := by
+  rw [if_neg h]; exact he
+
+local macro "eval_owner8" : tactic => `(tactic| (
+  unfold owner8
+  repeat (first | (apply ite_lt_pos; omega) | (apply ite_lt_eq; · omega))
+  try rfl))
+
+private theorem owner8_qpu_count (q : Fin 8) :
+    ((List.range 1355).filter (fun w => owner8 w == q)).length ≤ 170 := by
+  rw [range1355_split8]
   simp only [List.filter_append, List.length_append]
-  rw [range'_filter_const_true _ 0 263 (fun w _ h => by simp [(owner4_on_interval w).1 h]),
-      range'_filter_const_false _ 263 256 (fun w h1 h2 => by simp [(owner4_on_interval w).2.1 h1 (by omega)]),
-      range'_filter_const_true _ 519 61 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 580 256 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 836 339 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.2.1 h1 (by omega)]),
-      range'_filter_const_true _ 1175 15 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 1190 83 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.2.2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 1273 82 (fun w h1 _ => by simp [(owner4_on_interval w).2.2.2.2.2.2.2 h1])]
+  have iv (a n : Nat) (c : Fin 8) (h : ∀ w, a ≤ w → w < a + n → owner8 w = c) :
+      ((List.range' a n).filter (fun w => owner8 w == q)).length = if c = q then n else 0 :=
+    range'_filter_eq_const owner8 c q a n h
+  rw [iv 0 131 0 (fun w h1 h2 => by eval_owner8),
+      iv 131 42 1 (fun w h1 h2 => by eval_owner8),
+      iv 173 42 2 (fun w h1 h2 => by eval_owner8),
+      iv 215 41 3 (fun w h1 h2 => by eval_owner8),
+      iv 256 7 4 (fun w h1 h2 => by eval_owner8),
+      iv 263 64 1 (fun w h1 h2 => by eval_owner8),
+      iv 327 64 2 (fun w h1 h2 => by eval_owner8),
+      iv 391 64 3 (fun w h1 h2 => by eval_owner8),
+      iv 455 98 4 (fun w h1 h2 => by eval_owner8),
+      iv 553 27 5 (fun w h1 h2 => by eval_owner8),
+      iv 580 64 1 (fun w h1 h2 => by eval_owner8),
+      iv 644 64 2 (fun w h1 h2 => by eval_owner8),
+      iv 708 64 3 (fun w h1 h2 => by eval_owner8),
+      iv 772 64 4 (fun w h1 h2 => by eval_owner8),
+      iv 836 37 0 (fun w h1 h2 => by eval_owner8),
+      iv 873 142 5 (fun w h1 h2 => by eval_owner8),
+      iv 1015 29 6 (fun w h1 h2 => by eval_owner8),
+      iv 1044 2 0 (fun w h1 h2 => by eval_owner8),
+      iv 1046 140 6 (fun w h1 h2 => by eval_owner8),
+      iv 1186 169 7 (fun w h1 h2 => by eval_owner8)]
+  fin_cases q <;> decide
 
-private theorem owner4_qpu1_count :
-    ((List.range 1355).filter (fun w => owner4 w == (1 : Fin 4))).length = 339 := by
-  rw [range1355_split]
-  simp only [List.filter_append, List.length_append]
-  rw [range'_filter_const_false _ 0 263 (fun w _ h => by simp [(owner4_on_interval w).1 h]),
-      range'_filter_const_true _ 263 256 (fun w h1 h2 => by simp [(owner4_on_interval w).2.1 h1 (by omega)]),
-      range'_filter_const_false _ 519 61 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 580 256 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 836 339 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 1175 15 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.2.2.1 h1 (by omega)]),
-      range'_filter_const_true _ 1190 83 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.2.2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 1273 82 (fun w h1 _ => by simp [(owner4_on_interval w).2.2.2.2.2.2.2 h1])]
-
-private theorem owner4_qpu2_count :
-    ((List.range 1355).filter (fun w => owner4 w == (2 : Fin 4))).length = 339 := by
-  rw [range1355_split]
-  simp only [List.filter_append, List.length_append]
-  rw [range'_filter_const_false _ 0 263 (fun w _ h => by simp [(owner4_on_interval w).1 h]),
-      range'_filter_const_false _ 263 256 (fun w h1 h2 => by simp [(owner4_on_interval w).2.1 h1 (by omega)]),
-      range'_filter_const_false _ 519 61 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 580 256 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.1 h1 (by omega)]),
-      range'_filter_const_true _ 836 339 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 1175 15 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 1190 83 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.2.2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 1273 82 (fun w h1 _ => by simp [(owner4_on_interval w).2.2.2.2.2.2.2 h1])]
-
-private theorem owner4_qpu3_count :
-    ((List.range 1355).filter (fun w => owner4 w == (3 : Fin 4))).length = 338 := by
-  rw [range1355_split]
-  simp only [List.filter_append, List.length_append]
-  rw [range'_filter_const_false _ 0 263 (fun w _ h => by simp [(owner4_on_interval w).1 h]),
-      range'_filter_const_false _ 263 256 (fun w h1 h2 => by simp [(owner4_on_interval w).2.1 h1 (by omega)]),
-      range'_filter_const_false _ 519 61 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.1 h1 (by omega)]),
-      range'_filter_const_true _ 580 256 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 836 339 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 1175 15 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.2.2.1 h1 (by omega)]),
-      range'_filter_const_false _ 1190 83 (fun w h1 h2 => by simp [(owner4_on_interval w).2.2.2.2.2.2.1 h1 (by omega)]),
-      range'_filter_const_true _ 1273 82 (fun w h1 _ => by simp [(owner4_on_interval w).2.2.2.2.2.2.2 h1])]
-
-theorem topo4_peakQubits : peakQubits topo4.layout ≤ 341 := by
+theorem topo8_peakQubits : peakQubits topo8.layout ≤ 172 := by
   rw [peakQubits_le_iff]
   intro l hl
   obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hl
   unfold DistTopology.qpuWires
-  dsimp only [topo4]
+  dsimp only [topo8]
   rw [List.length_append, List.length_cons, List.length_cons, List.length_nil]
-  fin_cases q
-  · dsimp only; rw [show (⟨0, by decide⟩ : Fin 4) = 0 from rfl, owner4_qpu0_count]
-  · dsimp only; rw [show (⟨1, by decide⟩ : Fin 4) = 1 from rfl, owner4_qpu1_count]
-  · dsimp only; rw [show (⟨2, by decide⟩ : Fin 4) = 2 from rfl, owner4_qpu2_count]
-  · dsimp only; rw [show (⟨3, by decide⟩ : Fin 4) = 3 from rfl, owner4_qpu3_count]; omega
+  have h := owner8_qpu_count q
+  omega
 
-private theorem owner4_qpu2_range {w : Nat} (hlo : 836 ≤ w) (hhi : w < 1175) :
-    owner4 w = 2 :=
-  (owner4_on_interval w).2.2.2.2.1 hlo hhi
+private theorem owner8_qpu0_lo {w : Nat} (h : w < 131) : owner8 w = 0 := by
+  unfold owner8; simp [h]
+
+private theorem owner8_qpu0_ctrl {w : Nat} (h1 : 836 ≤ w) (h2 : w < 873) : owner8 w = 0 := by
+  eval_owner8
 
 private theorem ybCl0_val : ybCl0 = 1044 := by
   simp only [ybCl0, cleanPool823]
@@ -259,13 +203,547 @@ private theorem ybCl1_val : ybCl1 = 1045 := by
   rw [List.getElem_append_right (by simp only [List.length_append, List.length_range']; omega)]
   simp only [List.length_append, List.length_range', List.getElem_range']
 
-private theorem owner4_ybCl0 : owner4 ybCl0 = 2 := by
-  rw [ybCl0_val]; exact owner4_qpu2_range (by decide) (by decide)
+private theorem owner8_ybCl0 : owner8 ybCl0 = 0 := by
+  rw [ybCl0_val]; unfold owner8; decide
 
-private theorem owner4_ybCl1 : owner4 ybCl1 = 2 := by
-  rw [ybCl1_val]; exact owner4_qpu2_range (by decide) (by decide)
+private theorem owner8_ybCl1 : owner8 ybCl1 = 0 := by
+  rw [ybCl1_val]; unfold owner8; decide
 
-/-! ## Section 2. Generic Compositional `compiledEpr` & `StraightUnder` Lemmas -/
+private theorem owner8_qWire : owner8 qWire = 0 := by decide
+private theorem owner8_yWire : owner8 yWire = 0 := by decide
+
+/-! ## Section 2. Generic `StraightTransform`, Barrier, `NoCCX`, and Tight Arithmetic Lemmas -/
+
+/-- A gate is a strong barrier if it is neither `CX` nor `P` (so it survives `trim` AND stops bursts). -/
+private def IsStrongBarrierGate : Gate → Prop
+  | .X _ => True
+  | .H _ => True
+  | .CCX _ _ _ => True
+  | .CX _ _ => False
+  | .P _ _ _ => False
+
+/-- Program starts with `.done`, `.measure`, or a non-`CX`, non-`P` gate. -/
+private def StartsStrongBarrier {n s e : Nat} : Straight n s e → Prop
+  | .done => True
+  | .measure _ _ => True
+  | .gate tg _ => IsStrongBarrierGate (templateSlotGate tg)
+  | .recordGate _ _ g _ => IsStrongBarrierGate g
+
+/-- Program ends with `.done`, `.measure`, or a non-`CX`, non-`P` gate. -/
+private def EndsStrongBarrier {n s e : Nat} : Straight n s e → Prop
+  | .done => True
+  | .measure _ .done => True
+  | .measure _ next => EndsStrongBarrier next
+  | .gate tg .done => IsStrongBarrierGate (templateSlotGate tg)
+  | .gate _ next => EndsStrongBarrier next
+  | .recordGate _ _ g .done => IsStrongBarrierGate g
+  | .recordGate _ _ _ next => EndsStrongBarrier next
+
+private theorem straight_append_assoc {n a b c d : Nat}
+    (p : Straight n a b) (q : Straight n b c) (r : Straight n c d) :
+    (p.append q).append r = p.append (q.append r) := by
+  induction p with
+  | done => rfl
+  | gate _ _ ih => simp [Straight.append, ih]
+  | recordGate _ _ _ _ ih => simp [Straight.append, ih]
+  | measure _ _ ih => simp [Straight.append, ih]
+
+/-- Non-empty `Straight` program (not `.done`), well-typed for any `a, b`. -/
+private def IsNonEmpty {n a b : Nat} : Straight n a b → Prop
+  | .done => False
+  | _ => True
+
+private theorem isNonEmpty_append_left {n a b c : Nat} (p : Straight n a b) (q : Straight n b c)
+    (hp : IsNonEmpty p) : IsNonEmpty (p.append q) := by
+  cases p with
+  | done => exact hp.elim
+  | gate _ _ | recordGate _ _ _ _ | measure _ _ => trivial
+
+private theorem isNonEmpty_append_right {n a b c : Nat} (p : Straight n a b) (q : Straight n b c)
+    (hq : IsNonEmpty q) : IsNonEmpty (p.append q) := by
+  cases p with
+  | done => exact hq
+  | gate _ _ | recordGate _ _ _ _ | measure _ _ => trivial
+
+private theorem isNonEmpty_castFinish {n a b₁ b₂ : Nat} (h : b₁ = b₂) (p : Straight n a b₁)
+    (hp : IsNonEmpty p) : IsNonEmpty (castFinish h p) := by subst h; exact hp
+
+private theorem isNonEmpty_castStraight {n a b₁ b₂ : Nat} (h : b₁ = b₂) (p : Straight n a b₁)
+    (hp : IsNonEmpty p) : IsNonEmpty (castStraight h p) := by subst h; exact hp
+
+private theorem startsStrongBarrier_append {n a b c : Nat}
+    (p : Straight n a b) (q : Straight n b c)
+    (hp : StartsStrongBarrier p) (hne : IsNonEmpty p) :
+    StartsStrongBarrier (p.append q) := by
+  cases p with
+  | done => exact hne.elim
+  | gate tg next => exact hp
+  | recordGate i v g next => exact hp
+  | measure w next => trivial
+
+private theorem batchedEpr_castFinish {n s e₁ e₂ : Nat} (topo : DistTopology) (h : e₁ = e₂)
+    (p : Straight n s e₁) :
+    batchedEpr topo (castFinish h p) = batchedEpr topo p := by
+  subst h; rfl
+
+private theorem batchedEpr_castStraight {n s e₁ e₂ : Nat} (topo : DistTopology) (h : e₁ = e₂)
+    (p : Straight n s e₁) :
+    batchedEpr topo (castStraight h p) = batchedEpr topo p := by
+  subst h; rfl
+
+private theorem castFinish_append_cast {n a b₁ b₂ c : Nat} (h : b₁ = b₂)
+    (p : Straight n a b₁) (q : Straight n b₂ c) :
+    (castFinish h p).append q = p.append (h.symm ▸ q) := by
+  subst h; rfl
+
+private theorem endsStrongBarrier_gate_of {n s e : Nat} (tg : TemplateGate n) (p : Straight n s e)
+    (hp : EndsStrongBarrier p) (hne : IsNonEmpty p) :
+    EndsStrongBarrier (.gate tg p) := by
+  cases p with
+  | done => exact hne.elim
+  | gate _ _ | recordGate _ _ _ _ | measure _ _ => exact hp
+
+private theorem endsStrongBarrier_recordGate_of {n s e : Nat} (i : Fin s) (v : Bool) (g : Gate)
+    (p : Straight n s e) (hp : EndsStrongBarrier p) (hne : IsNonEmpty p) :
+    EndsStrongBarrier (.recordGate i v g p) := by
+  cases p with
+  | done => exact hne.elim
+  | gate _ _ | recordGate _ _ _ _ | measure _ _ => exact hp
+
+private theorem endsStrongBarrier_measure_of {n s e : Nat} (w : Wire) (p : Straight n (s + 1) e)
+    (hp : EndsStrongBarrier p) (hne : IsNonEmpty p) :
+    EndsStrongBarrier (.measure w p) := by
+  cases p with
+  | done => exact hne.elim
+  | gate _ _ | recordGate _ _ _ _ | measure _ _ => simpa [EndsStrongBarrier] using hp
+
+private theorem endsBarrier_gate_of {n s e : Nat} (tg : TemplateGate n) (p : Straight n s e)
+    (hp : EndsBarrier p) (hne : IsNonEmpty p) :
+    EndsBarrier (.gate tg p) := by
+  cases p with
+  | done => exact hne.elim
+  | gate _ _ | recordGate _ _ _ _ | measure _ _ => exact hp
+
+private theorem endsBarrier_recordGate_of {n s e : Nat} (i : Fin s) (v : Bool) (g : Gate)
+    (p : Straight n s e) (hp : EndsBarrier p) (hne : IsNonEmpty p) :
+    EndsBarrier (.recordGate i v g p) := by
+  cases p with
+  | done => exact hne.elim
+  | gate _ _ | recordGate _ _ _ _ | measure _ _ => exact hp
+
+private theorem endsBarrier_measure_of {n s e : Nat} (w : Wire) (p : Straight n (s + 1) e)
+    (hp : EndsBarrier p) (hne : IsNonEmpty p) :
+    EndsBarrier (.measure w p) := by
+  cases p with
+  | done => exact hne.elim
+  | gate _ _ | recordGate _ _ _ _ | measure _ _ => simpa [EndsBarrier] using hp
+
+private theorem endsStrongBarrier_append {n a b c : Nat}
+    (p : Straight n a b) (q : Straight n b c)
+    (hq : EndsStrongBarrier q) (hne : IsNonEmpty q) :
+    EndsStrongBarrier (p.append q) := by
+  induction p with
+  | done => exact hq
+  | gate tg next ih =>
+    exact endsStrongBarrier_gate_of tg (next.append q) (ih q hq hne) (isNonEmpty_append_right next q hne)
+  | recordGate i v g next ih =>
+    exact endsStrongBarrier_recordGate_of i v g (next.append q) (ih q hq hne) (isNonEmpty_append_right next q hne)
+  | measure w next ih =>
+    exact endsStrongBarrier_measure_of w (next.append q) (ih q hq hne) (isNonEmpty_append_right next q hne)
+
+private theorem endsStrongBarrier_castFinish {n s e₁ e₂ : Nat} (h : e₁ = e₂)
+    (p : Straight n s e₁) (hp : EndsStrongBarrier p) : EndsStrongBarrier (castFinish h p) := by
+  subst h; exact hp
+
+private theorem startsStrongBarrier_castFinish {n s e₁ e₂ : Nat} (h : e₁ = e₂)
+    (p : Straight n s e₁) (hp : StartsStrongBarrier p) : StartsStrongBarrier (castFinish h p) := by
+  subst h; exact hp
+
+private theorem endsStrongBarrier_castStraight {n s e₁ e₂ : Nat} (h : e₁ = e₂)
+    (p : Straight n s e₁) (hp : EndsStrongBarrier p) : EndsStrongBarrier (castStraight h p) := by
+  subst h; exact hp
+
+private theorem startsStrongBarrier_castStraight {n s e₁ e₂ : Nat} (h : e₁ = e₂)
+    (p : Straight n s e₁) (hp : StartsStrongBarrier p) : StartsStrongBarrier (castStraight h p) := by
+  subst h; exact hp
+
+/-- Abstract structure-preserving transformation on `Straight` programs, capturing `id`,
+    `reindexStraight`, `specialize`, `trim`, and arbitrary compositions thereof! -/
+private structure StraightTransform (n₁ n₂ : Nat) where
+  apply : ∀ {s e : Nat}, Straight n₁ s e → Straight n₂ s e
+  mapTG : TemplateGate n₁ → TemplateGate n₂
+  mapTG_slot : ∀ tg, templateSlotGate (mapTG tg) = templateSlotGate tg
+  mapTG_sameCond : ∀ tg₁ tg₂, templateSameCond tg₁ tg₂ = true →
+    templateSameCond (mapTG tg₁) (mapTG tg₂) = true
+  apply_done : ∀ {s : Nat}, apply (@Straight.done n₁ s) = .done
+  apply_append : ∀ {a b c : Nat} (p : Straight n₁ a b) (q : Straight n₁ b c),
+    apply (p.append q) = (apply p).append (apply q)
+  apply_gate_nonP : ∀ {s e : Nat} (tg : TemplateGate n₁) (p : Straight n₁ s e),
+    (∀ d k w, templateSlotGate tg ≠ .P d k w) → apply (.gate tg p) = .gate (mapTG tg) (apply p)
+  apply_recordGate_nonP : ∀ {s e : Nat} (i : Fin s) (v : Bool) (g : Gate) (p : Straight n₁ s e),
+    (∀ d k w, g ≠ .P d k w) → apply (.recordGate i v g p) = .recordGate i v g (apply p)
+  apply_measure : ∀ {s e : Nat} (w : Wire) (p : Straight n₁ (s + 1) e),
+    apply (.measure w p) = .measure w (apply p)
+  apply_compiledEpr_le : ∀ {s e : Nat} (topo : DistTopology) (p : Straight n₁ s e),
+    compiledEpr topo (apply p) ≤ compiledEpr topo p
+
+namespace StraightTransform
+
+private theorem apply_castFinish {n₁ n₂ s e₁ e₂ : Nat} (T : StraightTransform n₁ n₂)
+    (h : e₁ = e₂) (p : Straight n₁ s e₁) :
+    T.apply (castFinish h p) = castFinish h (T.apply p) := by
+  subst h; rfl
+
+private theorem apply_castStraight {n₁ n₂ s e₁ e₂ : Nat} (T : StraightTransform n₁ n₂)
+    (h : e₁ = e₂) (p : Straight n₁ s e₁) :
+    T.apply (castStraight h p) = castStraight h (T.apply p) := by
+  subst h; rfl
+
+private def id (n : Nat) : StraightTransform n n where
+  apply := fun p => p
+  mapTG := fun tg => tg
+  mapTG_slot _ := rfl
+  mapTG_sameCond _ _ h := h
+  apply_done := rfl
+  apply_append _ _ := rfl
+  apply_gate_nonP _ _ _ := rfl
+  apply_recordGate_nonP _ _ _ _ _ := rfl
+  apply_measure _ _ := rfl
+  apply_compiledEpr_le _ _ := le_rfl
+
+private def comp {n₁ n₂ n₃ : Nat} (T₂ : StraightTransform n₂ n₃) (T₁ : StraightTransform n₁ n₂) :
+    StraightTransform n₁ n₃ where
+  apply := fun p => T₂.apply (T₁.apply p)
+  mapTG := fun tg => T₂.mapTG (T₁.mapTG tg)
+  mapTG_slot tg := by rw [T₂.mapTG_slot, T₁.mapTG_slot]
+  mapTG_sameCond tg₁ tg₂ h := T₂.mapTG_sameCond _ _ (T₁.mapTG_sameCond _ _ h)
+  apply_done := by intro s; rw [T₁.apply_done, T₂.apply_done]
+  apply_append p q := by rw [T₁.apply_append, T₂.apply_append]
+  apply_gate_nonP tg p h := by
+    rw [T₁.apply_gate_nonP tg p h, T₂.apply_gate_nonP _ _ (by rw [T₁.mapTG_slot]; exact h)]
+  apply_recordGate_nonP i v g p h := by
+    rw [T₁.apply_recordGate_nonP i v g p h, T₂.apply_recordGate_nonP i v g _ h]
+  apply_measure w p := by rw [T₁.apply_measure, T₂.apply_measure]
+  apply_compiledEpr_le topo p := (T₂.apply_compiledEpr_le topo _).trans (T₁.apply_compiledEpr_le topo p)
+
+private def reindex {n m : Nat} (f : Fin n → Fin m) : StraightTransform n m where
+  apply := reindexStraight f
+  mapTG := reindexGate f
+  mapTG_slot tg := by cases tg <;> rfl
+  mapTG_sameCond tg₁ tg₂ h := by
+    cases tg₁ with
+    | literal _ => cases tg₂ <;> simp [templateSameCond, reindexGate] at h ⊢
+    | whenBit r₁ v₁ _ =>
+      cases tg₂ with
+      | literal _ => simp [templateSameCond] at h
+      | whenBit r₂ v₂ _ =>
+        simp only [templateSameCond, decide_eq_true_eq] at h
+        rcases h with ⟨h1, h2⟩; subst h1; subst h2
+        simp [templateSameCond, reindexGate]
+  apply_done := rfl
+  apply_append p q := by
+    induction p with
+    | done => rfl
+    | gate tg next ih => simp [Straight.append, reindexStraight, ih]
+    | recordGate i v g next ih => simp [Straight.append, reindexStraight, ih]
+    | measure w next ih => simp [Straight.append, reindexStraight, ih]
+  apply_gate_nonP _ _ _ := rfl
+  apply_recordGate_nonP _ _ _ _ _ := rfl
+  apply_measure _ _ := rfl
+  apply_compiledEpr_le topo p := by
+    induction p with
+    | done => exact le_rfl
+    | gate tg next ih =>
+      have htg : templateSlotGate (reindexGate f tg) = templateSlotGate tg := by cases tg <;> rfl
+      simp only [reindexStraight, compiledEpr, htg]; omega
+    | recordGate i v g next ih => simp only [reindexStraight, compiledEpr]; omega
+    | measure w next ih => exact ih
+
+private def specializeT {n m : Nat} (classify : ConstantBit n → Bool ⊕ ConstantBit m)
+    (zero : ConstantBit m) : StraightTransform n m where
+  apply := specialize classify zero
+  mapTG := specializeGate classify zero
+  mapTG_slot tg := by
+    cases tg with
+    | literal _ => rfl
+    | whenBit r v g =>
+      simp only [specializeGate]
+      cases classify r with
+      | inl b => by_cases h : b = v <;> simp [h, templateSlotGate]
+      | inr _ => rfl
+  mapTG_sameCond tg₁ tg₂ h := by
+    cases tg₁ with
+    | literal _ => cases tg₂ <;> simp [templateSameCond, specializeGate] at h ⊢
+    | whenBit r₁ v₁ g₁ =>
+      cases tg₂ with
+      | literal _ => simp [templateSameCond] at h
+      | whenBit r₂ v₂ g₂ =>
+        simp only [templateSameCond, decide_eq_true_eq] at h
+        rcases h with ⟨h1, h2⟩; subst h1; subst h2
+        simp only [specializeGate]
+        cases classify r₁ with
+        | inl b => by_cases hbv : b = v₁ <;> simp [hbv, templateSameCond]
+        | inr r' => simp [templateSameCond]
+  apply_done := rfl
+  apply_append p q := by
+    induction p with
+    | done => rfl
+    | gate tg next ih => simp [Straight.append, specialize, ih]
+    | recordGate i v g next ih => simp [Straight.append, specialize, ih]
+    | measure w next ih => simp [Straight.append, specialize, ih]
+  apply_gate_nonP _ _ _ := rfl
+  apply_recordGate_nonP _ _ _ _ _ := rfl
+  apply_measure _ _ := rfl
+  apply_compiledEpr_le topo p := by
+    induction p with
+    | done => exact le_rfl
+    | gate tg next ih =>
+      have htg : templateSlotGate (specializeGate classify zero tg) = templateSlotGate tg := by
+        cases tg with
+        | literal _ => rfl
+        | whenBit r v g =>
+          simp only [specializeGate]
+          cases classify r with
+          | inl b => by_cases h : b = v <;> simp [h, templateSlotGate]
+          | inr _ => rfl
+      simp only [specialize, compiledEpr, htg]; omega
+    | recordGate i v g next ih => simp only [specialize, compiledEpr]; omega
+    | measure w next ih => exact ih
+
+private def trimT (n cutoff : Nat) : StraightTransform n n where
+  apply := trim cutoff
+  mapTG := fun tg => tg
+  mapTG_slot _ := rfl
+  mapTG_sameCond _ _ h := h
+  apply_done := rfl
+  apply_append p q := by
+    induction p with
+    | done => rfl
+    | gate tg next ih =>
+      cases tg with
+      | literal g => simp only [Straight.append, trim]; split_ifs <;> simp [Straight.append, ih]
+      | whenBit r v g => simp only [Straight.append, trim]; split_ifs <;> simp [Straight.append, ih]
+    | recordGate i v g next ih =>
+      simp only [Straight.append, trim]; split_ifs <;> simp [Straight.append, ih]
+    | measure w next ih => simp [Straight.append, trim, ih]
+  apply_gate_nonP tg p h := by
+    cases tg with
+    | literal g =>
+      cases g with
+      | P d k w => exact absurd rfl (h d k w)
+      | _ => rfl
+    | whenBit r v g =>
+      cases g with
+      | P d k w => exact absurd rfl (h d k w)
+      | _ => rfl
+  apply_recordGate_nonP i v g p h := by
+    cases g with
+    | P d k w => exact absurd rfl (h d k w)
+    | _ => rfl
+  apply_measure _ _ := rfl
+  apply_compiledEpr_le topo p := by
+    induction p with
+    | done => exact le_rfl
+    | gate tg next ih =>
+      cases tg with
+      | literal g =>
+        simp only [trim]; split_ifs
+        · exact ih.trans (Nat.le_add_left _ _)
+        · simp only [compiledEpr]; omega
+      | whenBit r v g =>
+        simp only [trim]; split_ifs
+        · exact ih.trans (Nat.le_add_left _ _)
+        · simp only [compiledEpr]; omega
+    | recordGate i v g next ih =>
+      simp only [trim]; split_ifs
+      · exact ih.trans (Nat.le_add_left _ _)
+      · simp only [compiledEpr]; omega
+    | measure w next ih => exact ih
+
+private theorem batchedEpr_le_compiledEpr {n₁ n₂ s e : Nat} (T : StraightTransform n₁ n₂)
+    (topo : DistTopology) (p : Straight n₁ s e) :
+    batchedEpr topo (T.apply p) ≤ compiledEpr topo p :=
+  (BatchedCompiler.batchedEpr_le_compiledEpr topo (T.apply p)).trans (T.apply_compiledEpr_le topo p)
+
+private theorem startsBarrier_of_strong {n₁ n₂ s e : Nat} (T : StraightTransform n₁ n₂)
+    (p : Straight n₁ s e) (hp : StartsStrongBarrier p) :
+    StartsBarrier (T.apply p) := by
+  cases p with
+  | done => rw [T.apply_done]; trivial
+  | measure w next => rw [T.apply_measure]; trivial
+  | gate tg next =>
+    have hnonP : ∀ d k w, templateSlotGate tg ≠ .P d k w := by
+      intro d k w h; simp [StartsStrongBarrier, h, IsStrongBarrierGate] at hp
+    rw [T.apply_gate_nonP tg next hnonP]
+    simp only [StartsBarrier, T.mapTG_slot]
+    cases h : templateSlotGate tg with
+    | CX _ _ => simp [StartsStrongBarrier, h, IsStrongBarrierGate] at hp
+    | _ => trivial
+  | recordGate i v g next =>
+    have hnonP : ∀ d k w, g ≠ .P d k w := by
+      intro d k w h; simp [StartsStrongBarrier, h, IsStrongBarrierGate] at hp
+    rw [T.apply_recordGate_nonP i v g next hnonP]
+    cases g with
+    | CX _ _ => simp [StartsStrongBarrier, IsStrongBarrierGate] at hp
+    | _ => simp [StartsBarrier]
+
+private theorem endsBarrier_of_strong {n₁ n₂ s e : Nat} (T : StraightTransform n₁ n₂)
+    (p : Straight n₁ s e) (hp : EndsStrongBarrier p) :
+    EndsBarrier (T.apply p) := by
+  have happ : ∀ {x y z : Nat} (u : Straight n₂ x y) (v : Straight n₂ y z),
+      IsNonEmpty v → EndsBarrier v → IsNonEmpty (u.append v) ∧ EndsBarrier (u.append v) := by
+    intro x y z u
+    induction u with
+    | done => intro v hvne hveb; exact ⟨hvne, hveb⟩
+    | gate tg' u' ihu =>
+      intro v hvne hveb
+      have hrec := ihu v hvne hveb
+      exact ⟨trivial, endsBarrier_gate_of tg' (u'.append v) hrec.2 hrec.1⟩
+    | recordGate i' v' g' u' ihu =>
+      intro v hvne hveb
+      have hrec := ihu v hvne hveb
+      exact ⟨trivial, endsBarrier_recordGate_of i' v' g' (u'.append v) hrec.2 hrec.1⟩
+    | measure w' u' ihu =>
+      intro v hvne hveb
+      have hrec := ihu v hvne hveb
+      exact ⟨trivial, endsBarrier_measure_of w' (u'.append v) hrec.2 hrec.1⟩
+  have hgen : ∀ {a b : Nat} (q : Straight n₁ a b), EndsStrongBarrier q →
+      (¬ IsNonEmpty q ∧ ¬ IsNonEmpty (T.apply q)) ∨ (IsNonEmpty (T.apply q) ∧ EndsBarrier (T.apply q)) := by
+    intro a b q
+    induction q with
+    | done => intro _; left; rw [T.apply_done]; exact ⟨fun h => h, fun h => h⟩
+    | measure w next ih =>
+      intro hq
+      right
+      rw [T.apply_measure]
+      refine ⟨trivial, ?_⟩
+      cases next with
+      | done => rw [T.apply_done]; trivial
+      | gate _ _ | recordGate _ _ _ _ | measure _ _ =>
+        rcases ih (by simpa [EndsStrongBarrier] using hq) with ⟨h0, _⟩ | ⟨hne, heb⟩
+        · exact (h0 trivial).elim
+        · exact endsBarrier_measure_of w _ heb hne
+    | gate tg next ih =>
+      intro hq
+      cases next with
+      | done =>
+        right
+        have hnonP : ∀ d k w, templateSlotGate tg ≠ .P d k w := by
+          intro d k w h; simp [EndsStrongBarrier, h, IsStrongBarrierGate] at hq
+        rw [T.apply_gate_nonP tg .done hnonP, T.apply_done]
+        refine ⟨trivial, ?_⟩
+        simp only [EndsBarrier, T.mapTG_slot]
+        cases h : templateSlotGate tg with
+        | CX _ _ => simp [EndsStrongBarrier, h, IsStrongBarrierGate] at hq
+        | _ => trivial
+      | gate _ _ | recordGate _ _ _ _ | measure _ _ =>
+        right
+        rcases ih (by simpa [EndsStrongBarrier] using hq) with ⟨h0, _⟩ | ⟨hne, heb⟩
+        · exact (h0 trivial).elim
+        · have heq : ∀ {s₁ e₁ : Nat} (r : Straight n₁ s₁ e₁),
+              Straight.gate tg r = (Straight.gate tg .done).append r := fun _ => rfl
+          rw [heq, T.apply_append]
+          exact happ _ _ hne heb
+    | recordGate i v g next ih =>
+      intro hq
+      cases next with
+      | done =>
+        right
+        have hnonP : ∀ d k w, g ≠ .P d k w := by
+          intro d k w h; simp [EndsStrongBarrier, h, IsStrongBarrierGate] at hq
+        rw [T.apply_recordGate_nonP i v g .done hnonP, T.apply_done]
+        refine ⟨trivial, ?_⟩
+        cases g with
+        | CX _ _ => simp [EndsStrongBarrier, IsStrongBarrierGate] at hq
+        | _ => simp [EndsBarrier]
+      | gate _ _ | recordGate _ _ _ _ | measure _ _ =>
+        right
+        rcases ih (by simpa [EndsStrongBarrier] using hq) with ⟨h0, _⟩ | ⟨hne, heb⟩
+        · exact (h0 trivial).elim
+        · have heq : ∀ {e₁ : Nat} (r : Straight n₁ _ e₁),
+              Straight.recordGate i v g r = (Straight.recordGate i v g .done).append r := fun _ => rfl
+          rw [heq, T.apply_append]
+          exact happ _ _ hne heb
+  rcases hgen p hp with ⟨_, hnd⟩ | ⟨_, heb⟩
+  · cases h : T.apply p with
+    | done => trivial
+    | _ => rw [h] at hnd; exact (hnd trivial).elim
+  · exact heb
+
+private theorem batchedEpr_append_of_startsStrong {n₁ n₂ a b c : Nat} (T : StraightTransform n₁ n₂)
+    (topo : DistTopology) (p : Straight n₁ a b) (q : Straight n₁ b c)
+    (hq : StartsStrongBarrier q) :
+    batchedEpr topo (T.apply (p.append q)) =
+      batchedEpr topo (T.apply p) + batchedEpr topo (T.apply q) := by
+  rw [T.apply_append]
+  exact batchedEpr_append_of_startsBarrier topo (T.apply p) (T.apply q) (T.startsBarrier_of_strong q hq)
+
+private theorem batchedEpr_append_of_endsStrong {n₁ n₂ a b c : Nat} (T : StraightTransform n₁ n₂)
+    (topo : DistTopology) (p : Straight n₁ a b) (q : Straight n₁ b c)
+    (hp : EndsStrongBarrier p) :
+    batchedEpr topo (T.apply (p.append q)) =
+      batchedEpr topo (T.apply p) + batchedEpr topo (T.apply q) := by
+  rw [T.apply_append]
+  exact batchedEpr_append_of_endsBarrier topo (T.apply p) (T.apply q) (T.endsBarrier_of_strong p hp)
+
+private def mapBurstItem {n₁ n₂ s : Nat} (T : StraightTransform n₁ n₂) :
+    BurstItem n₁ s → BurstItem n₂ s
+  | .cx (.template tg) c t => .cx (.template (T.mapTG tg)) c t
+  | .cx (.record i v g) c t => .cx (.record i v g) c t
+  | .mixed tg₁ tg₂ i v c sc t => .mixed (T.mapTG tg₁) (T.mapTG tg₂) i v c sc t
+
+private theorem apply_reconstructBurst {n₁ n₂ s e : Nat} (T : StraightTransform n₁ n₂)
+    (topo : DistTopology) (ctrl : Wire)
+    (items : List (BurstItem n₁ s)) (hvalid : ∀ it ∈ items, BurstItemValid topo ctrl it)
+    (tail : Straight n₁ s e) :
+    T.apply (reconstructBurst items tail) =
+      reconstructBurst (items.map T.mapBurstItem) (T.apply tail) := by
+  induction items with
+  | nil => rfl
+  | cons it rest ih =>
+    have hvt := hvalid it List.mem_cons_self
+    have hih := ih (fun x hx => hvalid x (List.mem_cons_of_mem _ hx))
+    cases it with
+    | cx op c t =>
+      rcases hvt with ⟨rfl, hraw, _, _, _⟩
+      cases op with
+      | template tg =>
+        simp only [SlotOp.rawGate] at hraw
+        simp only [reconstructBurst, List.map_cons, mapBurstItem]
+        rw [T.apply_gate_nonP tg _ (by rw [hraw]; intro _ _ _ h; cases h), hih]
+      | record i v g =>
+        simp only [SlotOp.rawGate] at hraw; subst g
+        simp only [reconstructBurst, List.map_cons, mapBurstItem]
+        rw [T.apply_recordGate_nonP i v (.CX c t) _ (by intro _ _ _ h; cases h), hih]
+    | mixed tg₁ tg₂ i v c sc t =>
+      rcases hvt with ⟨rfl, h1, h2, _, _, _, _, _, _, _, _⟩
+      simp only [reconstructBurst, List.map_cons, mapBurstItem]
+      rw [T.apply_gate_nonP tg₁ _ (by rw [h1]; intro _ _ _ h; cases h),
+          T.apply_recordGate_nonP i v (.CX sc t) _ (by intro _ _ _ h; cases h),
+          T.apply_gate_nonP tg₂ _ (by rw [h2]; intro _ _ _ h; cases h),
+          T.apply_recordGate_nonP i v (.CX sc t) _ (by intro _ _ _ h; cases h), hih]
+
+private theorem mapBurstItem_valid {n₁ n₂ s : Nat} (T : StraightTransform n₁ n₂)
+    (topo : DistTopology) (ctrl : Wire)
+    (items : List (BurstItem n₁ s)) (hvalid : ∀ it ∈ items, BurstItemValid topo ctrl it) :
+    ∀ it ∈ items.map T.mapBurstItem, BurstItemValid topo ctrl it := by
+  intro it hit
+  obtain ⟨it₀, hit₀, rfl⟩ := List.mem_map.mp hit
+  have hv0 := hvalid it₀ hit₀
+  cases it₀ with
+  | cx op c t =>
+    rcases hv0 with ⟨rfl, hraw, h1, h2, h3⟩
+    cases op with
+    | template tg => exact ⟨rfl, by simpa [SlotOp.rawGate, T.mapTG_slot] using hraw, h1, h2, h3⟩
+    | record i v g => exact ⟨rfl, hraw, h1, h2, h3⟩
+  | mixed tg₁ tg₂ i v c sc t =>
+    rcases hv0 with ⟨rfl, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩
+    exact ⟨rfl, by rw [T.mapTG_slot, h1], by rw [T.mapTG_slot, h2],
+      T.mapTG_sameCond _ _ h3, h4, h5, h6, h7, h8, h9, h10⟩
+
+end StraightTransform
+
+/-! ### Helper `compiledEpr` & `NoCCX` & Tight `compileProgFixed` Lemmas -/
 
 private theorem straightUnder_of_within {limit n s e : Nat} {p : Straight n s e}
     (h : Within (List.range limit) p) : StraightUnder limit p := by
@@ -332,105 +810,21 @@ private theorem compiledEpr_eq_zero_of_within_qpu {n s e : Nat} (topo : DistTopo
   | gate tg next ih =>
     cases tg with
     | literal g =>
-      have hg : gateEprCost topo g = 0 :=
-        gateEprCost_eq_zero_of_owner (fun w hw => hq w (hp.1 hw))
-      simp only [compiledEpr, templateSlotGate, hg, Nat.zero_add]
-      exact ih hp.2
+      have hg := gateEprCost_eq_zero_of_owner (fun w hw => hq w (hp.1 hw))
+      simp only [compiledEpr, templateSlotGate, hg, Nat.zero_add]; exact ih hp.2
     | whenBit _ _ g =>
-      have hg : gateEprCost topo g = 0 :=
-        gateEprCost_eq_zero_of_owner (fun w hw => hq w (hp.1 hw))
-      simp only [compiledEpr, templateSlotGate, hg, Nat.zero_add]
-      exact ih hp.2
+      have hg := gateEprCost_eq_zero_of_owner (fun w hw => hq w (hp.1 hw))
+      simp only [compiledEpr, templateSlotGate, hg, Nat.zero_add]; exact ih hp.2
   | recordGate i v g next ih =>
-    have hg : gateEprCost topo g = 0 :=
-      gateEprCost_eq_zero_of_owner (fun w hw => hq w (hp.1 hw))
-    simp only [compiledEpr, hg, Nat.zero_add]
-    exact ih hp.2
-  | measure w next ih =>
-    exact ih hp.2
+    have hg := gateEprCost_eq_zero_of_owner (fun w hw => hq w (hp.1 hw))
+    simp only [compiledEpr, hg, Nat.zero_add]; exact ih hp.2
+  | measure w next ih => exact ih hp.2
 
 private theorem compiledEpr_eq_zero_of_straightWires_qpu {n s e : Nat} (topo : DistTopology)
     (q : Fin topo.numQpus) (ws : List Wire) (hq : ∀ w ∈ ws, topo.owner w = q)
     (p : Straight n s e) (hp : ChallengeMigration.straightWires p ⊆ ws) :
     compiledEpr topo p = 0 :=
   compiledEpr_eq_zero_of_within_qpu topo q ws hq p (LocalFour.within_of_straightWires _ _ hp)
-
-private theorem compiledEpr_eq_zero_of_naiveStraightWires_qpu {n s e : Nat} (topo : DistTopology)
-    (q : Fin topo.numQpus) (ws : List Wire) (hq : ∀ w ∈ ws, topo.owner w = q)
-    (p : Straight n s e) (hp : NaiveChallenge.straightWires p ⊆ ws) :
-    compiledEpr topo p = 0 := by
-  induction p with
-  | done => rfl
-  | gate tg next ih =>
-    have htg : gateEprCost topo (templateSlotGate tg) = 0 := by
-      apply gateEprCost_eq_zero_of_owner
-      intro w hw
-      apply hq w (hp (List.mem_append_left _ ?_))
-      cases tg <;> exact hw
-    simp only [compiledEpr, htg, Nat.zero_add]
-    exact ih (fun w hw => hp (List.mem_append_right _ hw))
-  | recordGate i v g next ih =>
-    have hg : gateEprCost topo g = 0 :=
-      gateEprCost_eq_zero_of_owner (fun w hw => hq w (hp (List.mem_append_left _ hw)))
-    simp only [compiledEpr, hg, Nat.zero_add]
-    exact ih (fun w hw => hp (List.mem_append_right _ hw))
-  | measure w next ih =>
-    exact ih (fun w' hw' => hp (List.mem_cons_of_mem _ hw'))
-
-private theorem compiledEpr_specialize {n m s e : Nat} (topo : DistTopology)
-    (classify : ConstantBit n → Bool ⊕ ConstantBit m) (zero : ConstantBit m)
-    (p : Straight n s e) :
-    compiledEpr topo (specialize classify zero p) = compiledEpr topo p := by
-  induction p with
-  | done => rfl
-  | gate tg next ih =>
-    have htg : templateSlotGate (specializeGate classify zero tg) = templateSlotGate tg := by
-      cases tg with
-      | literal g => rfl
-      | whenBit r v g =>
-        simp only [specializeGate]
-        cases classify r with
-        | inl b => by_cases h : b = v <;> simp [h, templateSlotGate]
-        | inr r' => rfl
-    simp only [specialize, compiledEpr, htg, ih]
-  | recordGate i v g next ih => simp only [specialize, compiledEpr, ih]
-  | measure w next ih => exact ih
-
-private theorem compiledEpr_trim_le {n s e : Nat} (topo : DistTopology)
-    (cutoff : Nat) (p : Straight n s e) :
-    compiledEpr topo (trim cutoff p) ≤ compiledEpr topo p := by
-  induction p with
-  | done => exact le_rfl
-  | gate tg next ih =>
-    cases tg with
-    | literal g =>
-      simp only [trim]
-      split_ifs
-      · exact ih.trans (Nat.le_add_left _ _)
-      · simp only [compiledEpr]; omega
-    | whenBit r v g =>
-      simp only [trim]
-      split_ifs
-      · exact ih.trans (Nat.le_add_left _ _)
-      · simp only [compiledEpr]; omega
-  | recordGate i v g next ih =>
-    simp only [trim]
-    split_ifs
-    · exact ih.trans (Nat.le_add_left _ _)
-    · simp only [compiledEpr]; omega
-  | measure w next ih => exact ih
-
-private theorem compiledEpr_reindex {n m s e : Nat} (topo : DistTopology)
-    (f : Fin n → Fin m) (p : Straight n s e) :
-    compiledEpr topo (reindexStraight f p) = compiledEpr topo p := by
-  induction p with
-  | done => rfl
-  | gate tg next ih =>
-    cases tg with
-    | literal g => simp only [reindexStraight, reindexGate, compiledEpr, templateSlotGate, ih]
-    | whenBit r v g => simp only [reindexStraight, reindexGate, compiledEpr, templateSlotGate, ih]
-  | recordGate i v g next ih => simp only [reindexStraight, compiledEpr, ih]
-  | measure w next ih => exact ih
 
 private theorem compiledEpr_castFinish {n s e₁ e₂ : Nat} (topo : DistTopology)
     (h : e₁ = e₂) (p : Straight n s e₁) :
@@ -442,7 +836,6 @@ private theorem compiledEpr_castStraight {n s e₁ e₂ : Nat} (topo : DistTopol
     compiledEpr topo (castStraight h p) = compiledEpr topo p := by
   subst h; rfl
 
-/-- Total EPR cost of a raw `Circuit` list. -/
 private def circuitEpr (topo : DistTopology) (gs : Circuit) : Nat :=
   (gs.map (gateEprCost topo)).sum
 
@@ -501,6 +894,11 @@ private theorem compiledEpr_literalProgram {n s : Nat} (topo : DistTopology) (gs
       gateEprCost topo g + circuitEpr topo gs
     rw [ih]
 
+private theorem circuitEpr_kick_same_owner (topo : DistTopology) {t q : Wire}
+    (h : topo.owner t = topo.owner q) :
+    circuitEpr topo (Catalyst.kick t q) = 0 := by
+  simp [Catalyst.kick, controlledZ, circuitEpr, gateEprCost, h]
+
 private theorem circuitEpr_kick_le (topo : DistTopology) (t q : Wire) :
     circuitEpr topo (Catalyst.kick t q) ≤ 2 := by
   simp only [Catalyst.kick, controlledZ, circuitEpr, List.cons_append, List.nil_append,
@@ -519,20 +917,16 @@ private theorem circuitEpr_replacement_le (topo : DistTopology) (y : Wire) (g : 
     circuitEpr topo (ConditionalCatalyst.replacement y g) ≤
       gateEprCost topo g + 2 * ConditionalCatalyst.phaseTwoGate g := by
   cases g with
-  | X _ => simp [ConditionalCatalyst.replacement, ConditionalCatalyst.phaseTwoGate, circuitEpr, gateEprCost]
-  | H _ => simp [ConditionalCatalyst.replacement, ConditionalCatalyst.phaseTwoGate, circuitEpr, gateEprCost]
-  | CX _ _ => simp [ConditionalCatalyst.replacement, ConditionalCatalyst.phaseTwoGate, circuitEpr, gateEprCost]
-  | CCX _ _ _ => simp [ConditionalCatalyst.replacement, ConditionalCatalyst.phaseTwoGate, circuitEpr, gateEprCost]
+  | X _ | H _ | CX _ _ | CCX _ _ _ =>
+    simp [ConditionalCatalyst.replacement, ConditionalCatalyst.phaseTwoGate, circuitEpr, gateEprCost]
   | P dir k t =>
     match dir, k with
     | .forward, 2 =>
       have h := circuitEpr_kick_le topo t y
-      simp only [ConditionalCatalyst.replacement, ConditionalCatalyst.phaseTwoGate, gateEprCost]
-      omega
+      simp only [ConditionalCatalyst.replacement, ConditionalCatalyst.phaseTwoGate, gateEprCost]; omega
     | .inverse, 2 =>
       have h := circuitEpr_inverseKick_le topo t y
-      simp only [ConditionalCatalyst.replacement, ConditionalCatalyst.phaseTwoGate, gateEprCost]
-      omega
+      simp only [ConditionalCatalyst.replacement, ConditionalCatalyst.phaseTwoGate, gateEprCost]; omega
     | .forward, 0 | .forward, 1 | .forward, (_ + 3)
     | .inverse, 0 | .inverse, 1 | .inverse, (_ + 3) =>
       simp [ConditionalCatalyst.replacement, ConditionalCatalyst.phaseTwoGate, circuitEpr, gateEprCost]
@@ -548,246 +942,226 @@ private theorem compiledEpr_conditionalCatalyst_le {n s e : Nat} (topo : DistTop
     | literal g =>
       simp only [ConditionalCatalyst.compile, compiledEpr_literals, compiledEpr, templateSlotGate,
         ConditionalCatalyst.phaseTwos]
-      have h := circuitEpr_replacement_le topo y g
-      omega
+      have h := circuitEpr_replacement_le topo y g; omega
     | whenBit r v g =>
       simp only [ConditionalCatalyst.compile, compiledEpr_whenLiterals, compiledEpr, templateSlotGate,
         ConditionalCatalyst.phaseTwos]
-      have h := circuitEpr_replacement_le topo y g
-      omega
+      have h := circuitEpr_replacement_le topo y g; omega
   | recordGate i v g next ih =>
     simp only [ConditionalCatalyst.compile, compiledEpr_recordLiterals, compiledEpr,
       ConditionalCatalyst.phaseTwos]
-    have h := circuitEpr_replacement_le topo y g
-    omega
+    have h := circuitEpr_replacement_le topo y g; omega
   | measure w next ih =>
     simpa only [ConditionalCatalyst.compile, compiledEpr, ConditionalCatalyst.phaseTwos] using ih
+
+/-- Gate EPR cost ignoring `CCX` (since `AndGadget.lower` replaces every literal `CCX` with `toffoliPrefix`). -/
+private def gateEprNoCCX (topo : DistTopology) : Gate → Nat
+  | .CCX _ _ _ => 0
+  | g => gateEprCost topo g
+
+/-- Compiled EPR of a `Straight` program ignoring literal `CCX` gates. -/
+private def compiledEprNoCCX {n s e : Nat} (topo : DistTopology) : Straight n s e → Nat
+  | .done => 0
+  | .gate (.literal g) next => gateEprNoCCX topo g + compiledEprNoCCX topo next
+  | .gate (.whenBit _ _ g) next => gateEprCost topo g + compiledEprNoCCX topo next
+  | .recordGate _ _ g next => gateEprCost topo g + compiledEprNoCCX topo next
+  | .measure _ next => compiledEprNoCCX topo next
 
 private theorem gateEprCost_cx_le (topo : DistTopology) (c t : Wire) :
     gateEprCost topo (.CX c t) ≤ 1 := by
   simp only [gateEprCost]; split_ifs <;> omega
 
-private theorem circuitEpr_andCompute_le (topo : DistTopology) (a b q : Wire) :
-    circuitEpr topo (AndGadget.andCompute a b q) ≤ 8 := by
-  simp only [AndGadget.andCompute, AndGadget.parityPhase, AndGadget.xorPhase,
-    List.cons_append, List.nil_append, circuitEpr, List.map_cons, List.map_nil,
-    List.sum_cons, List.sum_nil]
-  have h0 : ∀ w, gateEprCost topo (.H w) = 0 := fun _ => rfl
-  have h1 : ∀ d k w, gateEprCost topo (.P d k w) = 0 := fun _ _ _ => rfl
-  have ha := gateEprCost_cx_le topo a q
-  have hb := gateEprCost_cx_le topo b q
-  simp only [h0, h1]
-  omega
-
-private theorem compiledEpr_toffoliPrefix_le {n s e : Nat} (topo : DistTopology)
-    (a b t q : Wire) (next : Straight n (s + 1) e) :
-    compiledEpr topo (AndGadget.toffoliPrefix a b t q next) ≤ 10 + compiledEpr topo next := by
+private theorem compiledEpr_cc_toffoliPrefix_same_qy_le {n s e : Nat} (topo : DistTopology)
+    (a b t q y : Wire) (hqy : topo.owner q = topo.owner y) (next : Straight n (s + 1) e) :
+    compiledEpr topo (ConditionalCatalyst.compile y (AndGadget.toffoliPrefix a b t q next)) ≤
+      10 + compiledEpr topo (ConditionalCatalyst.compile y next) := by
+  have hcc_lits : ∀ (gs : Circuit) (nxt : Straight n s e),
+      compiledEpr topo (ConditionalCatalyst.compile y (AndGadget.literals gs nxt)) =
+        (gs.map (fun g => circuitEpr topo (ConditionalCatalyst.replacement y g))).sum +
+          compiledEpr topo (ConditionalCatalyst.compile y nxt) := by
+    intro gs nxt
+    induction gs with
+    | nil => simp [AndGadget.literals]
+    | cons g gs ih =>
+      unfold AndGadget.literals at ih ⊢
+      simp only [List.foldr_cons, ConditionalCatalyst.compile, List.map_cons, List.sum_cons]
+      rw [compiledEpr_literals, ih]; omega
   unfold AndGadget.toffoliPrefix
-  rw [compiledEpr_literals, circuitEpr_append]
-  have h1 := circuitEpr_andCompute_le topo a b q
-  have h2 : circuitEpr topo ([.CX q t]) ≤ 1 := by
-    simp only [circuitEpr, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, gateEprCost]
-    split_ifs <;> omega
-  have h3 : gateEprCost topo (.CX a b) ≤ 1 := by
-    simp only [gateEprCost]; split_ifs <;> omega
-  have hH : gateEprCost topo (.H b) = 0 := rfl
-  simp only [compiledEpr, hH]
-  omega
-
-private theorem compiledEpr_andGadget_lower_le {n oldStart oldFinish : Nat} (topo : DistTopology)
-    (q : Wire) (p : Straight n oldStart oldFinish) :
-    ∀ (start : Nat) (recs : Fin oldStart → Fin start),
-      compiledEpr topo (AndGadget.lower q p start recs).program ≤
-        compiledEpr topo p + 10 * AndGadget.added p := by
-  induction p with
-  | done => intro _ _; simp [AndGadget.lower, compiledEpr, AndGadget.added]
-  | gate tg next ih =>
-    intro start recs
-    cases tg with
-    | literal g =>
-      cases g with
-      | CCX a b t =>
-        simp only [AndGadget.lower, compiledEpr, templateSlotGate, AndGadget.added]
-        have h1 := compiledEpr_toffoliPrefix_le topo a b t q
-          (AndGadget.lower q next (start + 1) (fun i => (recs i).castSucc)).program
-        have h2 := ih (start + 1) (fun i => (recs i).castSucc)
-        omega
-      | X _ | H _ | P _ _ _ | CX _ _ =>
-        simp only [AndGadget.lower, compiledEpr, templateSlotGate, AndGadget.added]
-        have h2 := ih start recs
-        omega
-    | whenBit r v g =>
-      simp only [AndGadget.lower, compiledEpr, templateSlotGate, AndGadget.added]
-      have h2 := ih start recs
-      omega
-  | recordGate i v g next ih =>
-    intro start recs
-    simp only [AndGadget.lower, compiledEpr, AndGadget.added]
-    have h2 := ih start recs
-    omega
-  | measure w next ih =>
-    intro start recs
-    simp only [AndGadget.lower, compiledEpr, AndGadget.added]
-    exact ih (start + 1) (Fin.lastCases (Fin.last start) (fun i => (recs i).castSucc))
-
-private theorem phaseTwos_literals {n s e : Nat} (gs : Circuit) (next : Straight n s e) :
-    ConditionalCatalyst.phaseTwos (AndGadget.literals gs next) =
-      (gs.map ConditionalCatalyst.phaseTwoGate).sum + ConditionalCatalyst.phaseTwos next := by
-  induction gs with
-  | nil => simp [AndGadget.literals]
-  | cons g gs ih =>
-    simp only [AndGadget.literals, List.foldr_cons, ConditionalCatalyst.phaseTwos,
-      List.map_cons, List.sum_cons] at ih ⊢
-    omega
-
-private theorem phaseTwos_toffoliPrefix {n s e : Nat}
-    (a b t q : Wire) (next : Straight n (s + 1) e) :
-    ConditionalCatalyst.phaseTwos (AndGadget.toffoliPrefix a b t q next) =
-      1 + ConditionalCatalyst.phaseTwos next := by
-  unfold AndGadget.toffoliPrefix
-  rw [phaseTwos_literals]
+  rw [hcc_lits]
+  have h0 : ∀ w, circuitEpr topo (ConditionalCatalyst.replacement y (.H w)) = 0 := fun _ => rfl
+  have h1 : ∀ w, circuitEpr topo (ConditionalCatalyst.replacement y (.P .forward 3 w)) = 0 := fun _ => rfl
+  have h2 : ∀ w, circuitEpr topo (ConditionalCatalyst.replacement y (.P .inverse 3 w)) = 0 := fun _ => rfl
+  have h3 : circuitEpr topo (ConditionalCatalyst.replacement y (.P .forward 2 q)) = 0 := by
+    simpa [ConditionalCatalyst.replacement] using circuitEpr_kick_same_owner topo hqy
   simp only [AndGadget.andCompute, AndGadget.parityPhase, AndGadget.xorPhase,
     List.cons_append, List.nil_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-    ConditionalCatalyst.phaseTwoGate, ConditionalCatalyst.phaseTwos]
+    h0, h1, h2, h3, ConditionalCatalyst.compile, compiledEpr_literals, compiledEpr_recordLiterals,
+    compiledEpr, ConditionalCatalyst.replacement, circuitEpr, Nat.add_zero, Nat.zero_add]
+  have ha := gateEprCost_cx_le topo a q
+  have hb := gateEprCost_cx_le topo b q
+  have hqt := gateEprCost_cx_le topo q t
+  have hab := gateEprCost_cx_le topo a b
+  have hHb : gateEprCost topo (.H b) = 0 := rfl
+  have hHq : gateEprCost topo (.H q) = 0 := rfl
+  have hP1 : gateEprCost topo (.P .forward 3 q) = 0 := rfl
+  have hP2 : gateEprCost topo (.P .inverse 3 q) = 0 := rfl
+  have hkick : (List.map (gateEprCost topo) (Catalyst.kick q y)).sum = 0 :=
+    circuitEpr_kick_same_owner topo hqy
+  rw [hHb, hHq, hP1, hP2, hkick]
   omega
 
-private theorem phaseTwos_andGadget_lower {n oldStart oldFinish : Nat}
-    (q : Wire) (p : Straight n oldStart oldFinish) :
+/-- Tight `compileLower` bound when `topo.owner q = topo.owner y` and `residue p = 0`:
+    every literal `CCX` contributes at most `10` EPR (instead of `13`) because `Catalyst.kick q y` is `0` EPR! -/
+private theorem compiledEpr_compileLower_same_qy_le {n oldStart oldFinish : Nat} (topo : DistTopology)
+    (q y : Wire) (hqy : topo.owner q = topo.owner y)
+    (p : Straight n oldStart oldFinish) (hres : AndGadget.residue p = 0) :
     ∀ (start : Nat) (recs : Fin oldStart → Fin start),
-      ConditionalCatalyst.phaseTwos (AndGadget.lower q p start recs).program =
-        ConditionalCatalyst.phaseTwos p + AndGadget.added p := by
+      compiledEpr topo (compileLower q y p start recs).program ≤
+        compiledEprNoCCX topo p + 10 * AndGadget.added p := by
   induction p with
-  | done => intro _ _; rfl
+  | done => intro _ _; simp [compileLower, AndGadget.lower, ConditionalCatalyst.compile, compiledEpr]
   | gate tg next ih =>
     intro start recs
     cases tg with
     | literal g =>
+      simp only [AndGadget.residue, Nat.add_eq_zero_iff] at hres
       cases g with
       | CCX a b t =>
-        simp only [AndGadget.lower, phaseTwos_toffoliPrefix, ConditionalCatalyst.phaseTwos,
-          ConditionalCatalyst.phaseTwoGate, AndGadget.added]
-        rw [ih (start + 1) (fun i => (recs i).castSucc)]
+        unfold compileLower; dsimp only [AndGadget.lower]
+        have h1 := compiledEpr_cc_toffoliPrefix_same_qy_le topo a b t q y hqy
+          (AndGadget.lower q next (start + 1) (fun i => (recs i).castSucc)).program
+        have h2 := ih hres.2 (start + 1) (fun i => (recs i).castSucc)
+        unfold compileLower at h2; dsimp only at h2
+        simp only [compiledEprNoCCX, gateEprNoCCX, AndGadget.added]
         omega
-      | X _ | H _ | P _ _ _ | CX _ _ =>
-        simp only [AndGadget.lower, ConditionalCatalyst.phaseTwos, AndGadget.added]
-        rw [ih start recs]; omega
+      | X _ | H _ | CX _ _ =>
+        unfold compileLower; dsimp only [AndGadget.lower, ConditionalCatalyst.compile]
+        rw [compiledEpr_literals]
+        have h2 := ih hres.2 start recs
+        unfold compileLower at h2; dsimp only at h2
+        simp only [ConditionalCatalyst.replacement, circuitEpr, List.map_cons, List.map_nil,
+          List.sum_cons, List.sum_nil, Nat.add_zero, compiledEprNoCCX, gateEprNoCCX, AndGadget.added]
+        omega
+      | P dir k w =>
+        have hnk : k ≠ 2 := by intro hk; subst hk; simp [primitivePhaseCost] at hres
+        unfold compileLower; dsimp only [AndGadget.lower, ConditionalCatalyst.compile]
+        rw [compiledEpr_literals]
+        have hrep : circuitEpr topo (ConditionalCatalyst.replacement y (.P dir k w)) = 0 := by
+          cases dir <;> match k with
+            | 2 => exact absurd rfl hnk
+            | 0 | 1 | _ + 3 => rfl
+        have h2 := ih hres.2 start recs
+        unfold compileLower at h2; dsimp only at h2
+        simp only [hrep, compiledEprNoCCX, gateEprNoCCX, AndGadget.added]; omega
     | whenBit r v g =>
-      simp only [AndGadget.lower, ConditionalCatalyst.phaseTwos, AndGadget.added]
-      rw [ih start recs]; omega
+      simp only [AndGadget.residue, Nat.add_eq_zero_iff] at hres
+      have hrep : circuitEpr topo (ConditionalCatalyst.replacement y g) = gateEprCost topo g := by
+        cases g with
+        | P dir k w => simp [tCost] at hres
+        | _ => simp [ConditionalCatalyst.replacement, circuitEpr]
+      unfold compileLower; dsimp only [AndGadget.lower, ConditionalCatalyst.compile]
+      rw [compiledEpr_whenLiterals, hrep]
+      have h2 := ih hres.2 start recs
+      unfold compileLower at h2; dsimp only at h2
+      simp only [compiledEprNoCCX, AndGadget.added]; omega
   | recordGate i v g next ih =>
     intro start recs
-    simp only [AndGadget.lower, ConditionalCatalyst.phaseTwos, AndGadget.added]
-    rw [ih start recs]; omega
+    simp only [AndGadget.residue, Nat.add_eq_zero_iff] at hres
+    have hrep : circuitEpr topo (ConditionalCatalyst.replacement y g) = gateEprCost topo g := by
+      cases g with
+      | P dir k w => simp [tCost] at hres
+      | _ => simp [ConditionalCatalyst.replacement, circuitEpr]
+    unfold compileLower; dsimp only [AndGadget.lower, ConditionalCatalyst.compile]
+    rw [compiledEpr_recordLiterals, hrep]
+    have h2 := ih hres.2 start recs
+    unfold compileLower at h2; dsimp only at h2
+    simp only [compiledEprNoCCX, AndGadget.added]; omega
   | measure w next ih =>
     intro start recs
-    simp only [AndGadget.lower, ConditionalCatalyst.phaseTwos, AndGadget.added]
-    exact ih (start + 1) (Fin.lastCases (Fin.last start) (fun i => (recs i).castSucc))
+    unfold compileLower; dsimp only [AndGadget.lower, ConditionalCatalyst.compile, compiledEpr]
+    have h2 := ih hres (start + 1) (Fin.lastCases (Fin.last start) (fun i => (recs i).castSucc))
+    unfold compileLower at h2; dsimp only at h2
+    exact h2
 
-private theorem compiledEpr_compileLower_le {n oldStart oldFinish : Nat} (topo : DistTopology)
-    (q y : Wire) (p : Straight n oldStart oldFinish) (start : Nat)
-    (recs : Fin oldStart → Fin start) :
-    compiledEpr topo (compileLower q y p start recs).program ≤
-      compiledEpr topo p + 12 * AndGadget.added p + 2 * ConditionalCatalyst.phaseTwos p := by
-  unfold compileLower
-  dsimp only
-  have h1 := compiledEpr_conditionalCatalyst_le topo y (AndGadget.lower q p start recs).program
-  have h2 := compiledEpr_andGadget_lower_le topo q p start recs
-  have h3 := phaseTwos_andGadget_lower q p start recs
-  omega
-
-private theorem phaseTwos_eq_zero_of_residue_zero {n s e : Nat}
-    (p : Straight n s e) (h : AndGadget.residue p = 0) :
-    ConditionalCatalyst.phaseTwos p = 0 := by
-  induction p with
-  | done => rfl
-  | gate tg next ih =>
-    cases tg with
-    | literal g =>
-      simp only [AndGadget.residue, Nat.add_eq_zero_iff] at h
-      have hg : ConditionalCatalyst.phaseTwoGate g = 0 := by
-        cases g with
-        | P dir k t => simp [primitivePhaseCost] at h
-        | _ => rfl
-      simp only [ConditionalCatalyst.phaseTwos, hg, Nat.zero_add]
-      exact ih h.2
-    | whenBit r v g =>
-      simp only [AndGadget.residue, Nat.add_eq_zero_iff] at h
-      have hg : ConditionalCatalyst.phaseTwoGate g = 0 := by
-        cases g with
-        | P dir k t => simp [tCost] at h
-        | _ => rfl
-      simp only [ConditionalCatalyst.phaseTwos, hg, Nat.zero_add]
-      exact ih h.2
-  | recordGate i v g next ih =>
-    simp only [AndGadget.residue, Nat.add_eq_zero_iff] at h
-    have hg : ConditionalCatalyst.phaseTwoGate g = 0 := by
-      cases g with
-      | P dir k t => simp [tCost] at h
-      | _ => rfl
-    simp only [ConditionalCatalyst.phaseTwos, hg, Nat.zero_add]
-    exact ih h.2
-  | measure w next ih => exact ih h
-
-private theorem compiledEpr_le_slots_add_added_of_residue_zero {n s e : Nat} (topo : DistTopology)
-    (p : Straight n s e) (h : AndGadget.residue p = 0) :
-    compiledEpr topo p ≤ p.gateSlots + AndGadget.added p := by
-  induction p with
-  | done => simp [compiledEpr, Straight.gateSlots, AndGadget.added]
-  | gate tg next ih =>
-    cases tg with
-    | literal g =>
-      simp only [AndGadget.residue, Nat.add_eq_zero_iff] at h
-      have ih' := ih h.2
-      cases g with
-      | CCX a b t =>
-        have hg : gateEprCost topo (.CCX a b t) ≤ 2 := by
-          simp only [gateEprCost]; split_ifs <;> omega
-        simp only [compiledEpr, templateSlotGate, Straight.gateSlots, AndGadget.added]
-        omega
-      | CX c t =>
-        have hg : gateEprCost topo (.CX c t) ≤ 1 := by
-          simp only [gateEprCost]; split_ifs <;> omega
-        simp only [compiledEpr, templateSlotGate, Straight.gateSlots, AndGadget.added]
-        omega
-      | X _ | H _ | P _ _ _ =>
-        simp only [compiledEpr, templateSlotGate, gateEprCost, Straight.gateSlots, AndGadget.added]
-        omega
-    | whenBit r v g =>
-      simp only [AndGadget.residue, Nat.add_eq_zero_iff] at h
-      have ih' := ih h.2
-      have hg : gateEprCost topo g ≤ 1 := by
-        cases g with
-        | CCX _ _ _ => simp [tCost] at h
-        | CX _ _ => simp only [gateEprCost]; split_ifs <;> omega
-        | _ => simp [gateEprCost]
-      simp only [compiledEpr, templateSlotGate, Straight.gateSlots, AndGadget.added]
+/-- Tight EPR of `Bridge.translate (literalT P)`: `≤ 1 * gateSlots P` (each `CZ` has only `1` `CX`, not `3`!). -/
+private theorem compiledEprNoCCX_literalT_le {n : Nat} (topo : DistTopology) (P : ECDSAAdd.Program) :
+    ∀ k, compiledEprNoCCX topo (Bridge.translate (WEX.literalT (n := n) P) k) +
+        AndGadget.added (Bridge.translate (WEX.literalT (n := n) P) k) ≤
+      ECDSAAdd.Challenge.gateSlots P := by
+  have hcf : ∀ {s e₁ e₂ : Nat} (h : e₁ = e₂) (p : Straight n s e₁),
+      compiledEprNoCCX topo (NaiveChallenge.castFinish h p) = compiledEprNoCCX topo p ∧
+      AndGadget.added (NaiveChallenge.castFinish h p) = AndGadget.added p := by
+    rintro _ _ _ rfl _; exact ⟨rfl, rfl⟩
+  have hrecGates : ∀ {s e : Nat} (r : Fin s) (v : Bool) (gs : Circuit) (nxt : Straight n s e),
+      compiledEprNoCCX topo (Bridge.recordGates r v gs nxt) =
+        circuitEpr topo gs + compiledEprNoCCX topo nxt ∧
+      AndGadget.added (Bridge.recordGates r v gs nxt) = AndGadget.added nxt := by
+    intro s e r v gs nxt
+    induction gs with
+    | nil => simp [Bridge.recordGates, circuitEpr]
+    | cons g gs ih =>
+      simp only [Bridge.recordGates, compiledEprNoCCX, AndGadget.added, circuitEpr,
+        List.map_cons, List.sum_cons] at ih ⊢
+      exact ⟨by rw [ih.1]; omega, ih.2⟩
+  have hcorrs : ∀ (cs : List ECDSAAdd.Correction), circuitEpr topo (Bridge.corrsCircuit cs) ≤ cs.length := by
+    intro cs
+    induction cs with
+    | nil => simp [Bridge.corrsCircuit, circuitEpr]
+    | cons c cs ih =>
+      simp only [Bridge.corrsCircuit, List.flatMap_cons, circuitEpr_append, List.length_cons] at ih ⊢
+      have hc : circuitEpr topo (Bridge.corrCircuit c) ≤ 1 := by
+        cases c with
+        | Z a => simp [Bridge.corrCircuit, pauliZ, circuitEpr, gateEprCost]
+        | CZ a b =>
+          simp only [Bridge.corrCircuit]
+          split_ifs
+          · simp [pauliZ, circuitEpr, gateEprCost]
+          · simp only [controlledZ, circuitEpr, List.map_cons, List.map_nil,
+              List.sum_cons, List.sum_nil, gateEprCost, Nat.add_zero, Nat.zero_add]
+            split_ifs <;> omega
       omega
-  | recordGate i v g next ih =>
-    simp only [AndGadget.residue, Nat.add_eq_zero_iff] at h
-    have ih' := ih h.2
-    have hg : gateEprCost topo g ≤ 1 := by
-      cases g with
-      | CCX _ _ _ => simp [tCost] at h
-      | CX _ _ => simp only [gateEprCost]; split_ifs <;> omega
-      | _ => simp [gateEprCost]
-    simp only [compiledEpr, Straight.gateSlots, AndGadget.added]
-    omega
-  | measure w next ih => exact ih h
+  induction P with
+  | nil =>
+    intro k
+    simp [WEX.literalT, Bridge.translate, (hcf _ _).1, (hcf _ _).2, compiledEprNoCCX, AndGadget.added,
+      ECDSAAdd.Challenge.gateSlots]
+  | cons instr rest ih =>
+    intro k
+    have hih := ih (k + (Bridge.TInstr.lit (n := n) instr).meas)
+    simp only [WEX.literalT] at hih
+    cases instr with
+    | X a =>
+      simp only [WEX.literalT, List.map_cons, Bridge.translate, Bridge.TInstr.step,
+        compiledEprNoCCX, gateEprNoCCX, gateEprCost, AndGadget.added,
+        (hcf _ _).1, (hcf _ _).2, ECDSAAdd.Challenge.gateSlots, List.map_cons, List.sum_cons,
+        ECDSAAdd.Challenge.instructionSlots, Bridge.TInstr.meas, Nat.add_zero] at hih ⊢
+      omega
+    | CX a b =>
+      simp only [WEX.literalT, List.map_cons, Bridge.translate, Bridge.TInstr.step,
+        compiledEprNoCCX, gateEprNoCCX, AndGadget.added,
+        (hcf _ _).1, (hcf _ _).2, ECDSAAdd.Challenge.gateSlots, List.map_cons, List.sum_cons,
+        ECDSAAdd.Challenge.instructionSlots, Bridge.TInstr.meas, Nat.add_zero] at hih ⊢
+      have hcx := gateEprCost_cx_le topo a b; omega
+    | CCX a b c =>
+      simp only [WEX.literalT, List.map_cons, Bridge.translate, Bridge.TInstr.step,
+        compiledEprNoCCX, gateEprNoCCX, AndGadget.added,
+        (hcf _ _).1, (hcf _ _).2, ECDSAAdd.Challenge.gateSlots, List.map_cons, List.sum_cons,
+        ECDSAAdd.Challenge.instructionSlots, Bridge.TInstr.meas, Nat.add_zero] at hih ⊢
+      omega
+    | measureX w c₀ c₁ =>
+      simp only [WEX.literalT, List.map_cons, Bridge.translate, Bridge.TInstr.step,
+        compiledEprNoCCX, AndGadget.added, (hrecGates _ _ _ _).1, (hrecGates _ _ _ _).2,
+        (hcf _ _).1, (hcf _ _).2, ECDSAAdd.Challenge.gateSlots, List.map_cons, List.sum_cons,
+        ECDSAAdd.Challenge.instructionSlots, Bridge.TInstr.meas] at hih ⊢
+      have h0 := hcorrs c₀
+      have h1 := hcorrs c₁
+      omega
 
-private theorem compiledEpr_compileLower_of_residue_zero {n oldStart oldFinish : Nat}
-    (topo : DistTopology) (q y : Wire) (p : Straight n oldStart oldFinish)
-    (hres : AndGadget.residue p = 0) (start : Nat) (recs : Fin oldStart → Fin start) :
-    compiledEpr topo (compileLower q y p start recs).program ≤
-      p.gateSlots + 13 * AndGadget.added p := by
-  have h1 := compiledEpr_compileLower_le topo q y p start recs
-  have h2 := phaseTwos_eq_zero_of_residue_zero p hres
-  have h3 := compiledEpr_le_slots_add_added_of_residue_zero topo p hres
-  omega
-
-private theorem compiledEpr_compileProgFixed_le {n : Nat} (topo : DistTopology)
-    (P : ECDSAAdd.Program) (s : Nat) :
-    compiledEpr topo (compileProgFixed (n := n) P s) ≤
-      3 * ECDSAAdd.Challenge.gateSlots P + 13 * ECDSAAdd.toffoliCount P := by
+/-- Tight `compileProgFixed` EPR bound under `topo8` (since `owner8 qWire = owner8 yWire = 0`):
+    **`1 * gateSlots P + 9 * toffoliCount P`** (3× tighter than `3 * gateSlots + 13 * toffoliCount`)! -/
+private theorem compiledEpr_compileProgFixed_tight_le {n : Nat} (P : ECDSAAdd.Program) (s : Nat) :
+    compiledEpr topo8 (compileProgFixed (n := n) P s) ≤
+      ECDSAAdd.Challenge.gateSlots P + 9 * ECDSAAdd.toffoliCount P := by
   unfold compileProgFixed
   rw [compiledEpr_castStraight]
   unfold CatProg.compileProg
@@ -795,10 +1169,11 @@ private theorem compiledEpr_compileProgFixed_le {n : Nat} (topo : DistTopology)
   let Pn := ECDSAAdd.Baselines.normalizeProgram P
   let raw := Bridge.translate (WEX.literalT (n := n) Pn) 0
   have hres : AndGadget.residue raw = 0 := WEXCredit.literal_residue Pn 0
-  have h1 := compiledEpr_compileLower_of_residue_zero topo qWire yWire raw hres s Fin.elim0
-  have hsl : raw.gateSlots ≤ 3 * ECDSAAdd.Challenge.gateSlots P := by
-    change (CatProg.noT (n := n) (start := 0) P).prog.gateSlots ≤ _
-    exact CatProg.noT_slots P
+  have h1 := compiledEpr_compileLower_same_qy_le topo8 qWire yWire
+    (by simp [topo8_owner, owner8_qWire, owner8_yWire]) raw hres s Fin.elim0
+  have h2 := compiledEprNoCCX_literalT_le (n := n) topo8 Pn 0
+  have hns : ECDSAAdd.Challenge.gateSlots Pn = ECDSAAdd.Challenge.gateSlots P :=
+    ECDSAAdd.Baselines.normalize_slots P
   have hadd : AndGadget.added raw = ECDSAAdd.toffoliCount Pn := by
     have he := WEXCredit.exact_t raw hres (fun _ => false) Fin.elim0
     have ht : (raw.instantiate (fun _ => false) Fin.elim0).tCount = 7 * ECDSAAdd.toffoliCount Pn :=
@@ -806,26 +1181,1284 @@ private theorem compiledEpr_compileProgFixed_le {n : Nat} (topo : DistTopology)
     exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 7) (he.symm.trans ht)
   have hnorm : ECDSAAdd.toffoliCount Pn ≤ ECDSAAdd.toffoliCount P :=
     ECDSAAdd.Baselines.normalize_toffoli P
-  dsimp only [raw, Pn] at h1 hsl hadd hnorm
+  dsimp only [raw, Pn] at h1 h2 hns hadd hnorm
   omega
+
+/-- A `Straight` program with no `CCX` gates has `compiledEpr topo p ≤ p.gateSlots` (`1×` instead of `2×`). -/
+private def NoCCX {n s e : Nat} : Straight n s e → Prop
+  | .done => True
+  | .gate tg next => (∀ a b c, templateSlotGate tg ≠ .CCX a b c) ∧ NoCCX next
+  | .recordGate _ _ g next => (∀ a b c, g ≠ .CCX a b c) ∧ NoCCX next
+  | .measure _ next => NoCCX next
+
+private theorem compiledEpr_le_gateSlots_of_noCCX {n s e : Nat} (topo : DistTopology)
+    (p : Straight n s e) (h : NoCCX p) :
+    compiledEpr topo p ≤ p.gateSlots := by
+  induction p with
+  | done => exact le_rfl
+  | gate tg next ih =>
+    have hg : gateEprCost topo (templateSlotGate tg) ≤ 1 := by
+      cases ht : templateSlotGate tg with
+      | CCX a b c => exact absurd ht (h.1 a b c)
+      | CX a b => exact gateEprCost_cx_le topo a b
+      | _ => simp [gateEprCost]
+    have hrec := ih h.2
+    simp only [compiledEpr, Straight.gateSlots]; omega
+  | recordGate i v g next ih =>
+    have hg : gateEprCost topo g ≤ 1 := by
+      cases g with
+      | CCX a b c => exact absurd rfl (h.1 a b c)
+      | CX a b => exact gateEprCost_cx_le topo a b
+      | _ => simp [gateEprCost]
+    have hrec := ih h.2
+    simp only [compiledEpr, Straight.gateSlots]; omega
+  | measure _ next ih => exact ih h
+
+private theorem noCCX_append {n a b c : Nat} (p : Straight n a b) (q : Straight n b c) :
+    NoCCX p → NoCCX q → NoCCX (p.append q) := by
+  induction p with
+  | done => intro _ hq; exact hq
+  | gate _ _ ih => intro hp hq; exact ⟨hp.1, ih q hp.2 hq⟩
+  | recordGate _ _ _ _ ih => intro hp hq; exact ⟨hp.1, ih q hp.2 hq⟩
+  | measure _ _ ih => intro hp hq; exact ih q hp hq
+
+private theorem noCCX_castFinish {n s e₁ e₂ : Nat} (h : e₁ = e₂) (p : Straight n s e₁)
+    (hp : NoCCX p) : NoCCX (castFinish h p) := by subst h; exact hp
+
+private theorem noCCX_castStraight {n s e₁ e₂ : Nat} (h : e₁ = e₂) (p : Straight n s e₁)
+    (hp : NoCCX p) : NoCCX (castStraight h p) := by subst h; exact hp
+
+private theorem noCCX_literals {n s e : Nat} (gs : Circuit) (next : Straight n s e)
+    (hgs : ∀ g ∈ gs, ∀ a b c, g ≠ .CCX a b c) (hn : NoCCX next) :
+    NoCCX (AndGadget.literals gs next) := by
+  induction gs with
+  | nil => exact hn
+  | cons g gs ih =>
+    exact ⟨hgs g List.mem_cons_self, ih (fun x hx => hgs x (List.mem_cons_of_mem _ hx))⟩
+
+private theorem noCCX_whenLiterals {n s e : Nat} (r : ConstantBit n) (v : Bool)
+    (gs : Circuit) (next : Straight n s e)
+    (hgs : ∀ g ∈ gs, ∀ a b c, g ≠ .CCX a b c) (hn : NoCCX next) :
+    NoCCX (ConditionalCatalyst.whenLiterals r v gs next) := by
+  induction gs with
+  | nil => exact hn
+  | cons g gs ih =>
+    exact ⟨hgs g List.mem_cons_self, ih (fun x hx => hgs x (List.mem_cons_of_mem _ hx))⟩
+
+private theorem noCCX_recordLiterals {n s e : Nat} (i : Fin s) (v : Bool)
+    (gs : Circuit) (next : Straight n s e)
+    (hgs : ∀ g ∈ gs, ∀ a b c, g ≠ .CCX a b c) (hn : NoCCX next) :
+    NoCCX (ConditionalCatalyst.recordLiterals i v gs next) := by
+  induction gs with
+  | nil => exact hn
+  | cons g gs ih =>
+    exact ⟨hgs g List.mem_cons_self, ih (fun x hx => hgs x (List.mem_cons_of_mem _ hx))⟩
+
+private theorem noCCX_andGadget_lower {n oldStart oldFinish : Nat} (q : Wire)
+    (p : Straight n oldStart oldFinish) (hres : AndGadget.residue p = 0) :
+    ∀ (start : Nat) (recs : Fin oldStart → Fin start),
+      NoCCX (AndGadget.lower q p start recs).program := by
+  induction p with
+  | done => intro _ _; trivial
+  | gate tg next ih =>
+    intro start recs
+    cases tg with
+    | literal g =>
+      simp only [AndGadget.residue, Nat.add_eq_zero_iff] at hres
+      cases g with
+      | CCX a b t =>
+        dsimp only [AndGadget.lower]
+        unfold AndGadget.toffoliPrefix
+        apply noCCX_literals
+        · intro g hg a' b' c' hccx
+          simp only [AndGadget.andCompute, AndGadget.parityPhase, AndGadget.xorPhase,
+            List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hg
+          rcases hg with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+            rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases hccx
+        · exact ⟨(by intro _ _ _ h; cases h), (by intro _ _ _ h; cases h), (by intro _ _ _ h; cases h),
+            ih hres.2 _ _⟩
+      | X _ | H _ | P _ _ _ | CX _ _ =>
+        exact ⟨(by intro _ _ _ h; cases h), ih hres.2 _ _⟩
+    | whenBit r v g =>
+      simp only [AndGadget.residue, Nat.add_eq_zero_iff] at hres
+      have hnc : ∀ a b c, g ≠ .CCX a b c := by intro a b c h; subst h; simp [tCost] at hres
+      exact ⟨hnc, ih hres.2 _ _⟩
+  | recordGate i v g next ih =>
+    intro start recs
+    simp only [AndGadget.residue, Nat.add_eq_zero_iff] at hres
+    have hnc : ∀ a b c, g ≠ .CCX a b c := by intro a b c h; subst h; simp [tCost] at hres
+    exact ⟨hnc, ih hres.2 _ _⟩
+  | measure w next ih =>
+    intro start recs
+    exact ih hres _ _
+
+private theorem noCCX_conditionalCatalyst {n s e : Nat} (y : Wire) (p : Straight n s e)
+    (hp : NoCCX p) : NoCCX (ConditionalCatalyst.compile y p) := by
+  have hrep : ∀ g, (∀ a b c, g ≠ .CCX a b c) →
+      ∀ g' ∈ ConditionalCatalyst.replacement y g, ∀ a b c, g' ≠ .CCX a b c := by
+    intro g hg g' hg' a b c hccx
+    cases g with
+    | CCX a' b' c' => exact hg a' b' c' rfl
+    | X _ | H _ | CX _ _ =>
+      simp only [ConditionalCatalyst.replacement, List.mem_singleton] at hg'
+      subst hg'; cases hccx
+    | P dir k t =>
+      match dir, k with
+      | .forward, 2 =>
+        simp only [ConditionalCatalyst.replacement, Catalyst.kick, controlledZ,
+          List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hg'
+        rcases hg' with rfl | rfl | rfl | rfl <;> cases hccx
+      | .inverse, 2 =>
+        simp only [ConditionalCatalyst.replacement, ConditionalCatalyst.inverseKick,
+          Catalyst.kick, controlledZ, Circuit.adjoint, Gate.adjoint, List.cons_append,
+          List.nil_append, List.reverse_cons, List.reverse_nil, List.map_append, List.map_cons,
+          List.map_nil, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hg'
+        rcases hg' with rfl | rfl | rfl | rfl <;> cases hccx
+      | .forward, 0 | .forward, 1 | .forward, (_ + 3)
+      | .inverse, 0 | .inverse, 1 | .inverse, (_ + 3) =>
+        simp only [ConditionalCatalyst.replacement, List.mem_singleton] at hg'
+        subst hg'; cases hccx
+  induction p with
+  | done => trivial
+  | gate tg next ih =>
+    cases tg with
+    | literal g => exact noCCX_literals _ _ (hrep g hp.1) (ih hp.2)
+    | whenBit r v g => exact noCCX_whenLiterals r v _ _ (hrep g hp.1) (ih hp.2)
+  | recordGate i v g next ih =>
+    exact noCCX_recordLiterals i v _ _ (hrep g hp.1) (ih hp.2)
+  | measure _ next ih => exact ih hp
+
+private theorem noCCX_compileLower {n oldStart oldFinish : Nat} (q y : Wire)
+    (p : Straight n oldStart oldFinish) (hres : AndGadget.residue p = 0)
+    (start : Nat) (recs : Fin oldStart → Fin start) :
+    NoCCX (compileLower q y p start recs).program :=
+  noCCX_conditionalCatalyst y _ (noCCX_andGadget_lower q p hres start recs)
+
+private theorem noCCX_compileProg {n start : Nat} (q y : Wire) (P : ECDSAAdd.Program) :
+    NoCCX (CatProg.compileProg (n := n) (start := start) q y P).prog :=
+  noCCX_compileLower q y _ (WEXCredit.literal_residue _ 0) start Fin.elim0
+
+private theorem noCCX_clLoadWord {n s : Nat} (ws : List Wire) (v : ClVec ws.length s) :
+    NoCCX (clLoadWord (n := n) ws v) := by
+  induction ws with
+  | nil => trivial
+  | cons w ws ih => exact ⟨(by intro _ _ _ h; cases h), ih _⟩
+
+private theorem noCCX_clCXWord {n s : Nat} (c : Wire) (ws : List Wire) (v : ClVec ws.length s) :
+    NoCCX (clCXWord (n := n) c ws v) := by
+  induction ws with
+  | nil => trivial
+  | cons w ws ih => exact ⟨(by intro _ _ _ h; cases h), ih _⟩
+
+private theorem noCCX_clZGate {n s : Nat} (r : Fin s) (w : Wire) :
+    NoCCX (clZGate (n := n) r w) :=
+  ⟨(by intro _ _ _ h; cases h), (by intro _ _ _ h; cases h), (by intro _ _ _ h; cases h), trivial⟩
+
+private theorem noCCX_sampleUniformBits {n : Nat} (w : Wire) (m : Nat) :
+    ∀ s, NoCCX (sampleUniformBits (n := n) w m s) := by
+  induction m with
+  | zero => intro _; trivial
+  | succ m ih =>
+    intro s; unfold sampleUniformBits
+    exact noCCX_castFinish _ _ (ih (s + 1))
+
+private theorem noCCX_unaryIterSome {n s0 : Nat} (q y : Wire)
+    (leaf : (cur : Nat) → (s0 ≤ cur) → Wire → Nat → Straight n cur cur)
+    (hleaf : ∀ cur hle c idx, NoCCX (leaf cur hle c idx)) :
+    ∀ (c : Wire) (addrs ancs : List Wire) (base s : Nat) (hle : s0 ≤ s),
+      NoCCX (unaryIterSome q y leaf c addrs ancs base s hle) := by
+  intro c addrs
+  induction addrs generalizing c with
+  | nil => intro _ _ _ _; exact noCCX_castStraight _ _ (hleaf _ _ _ _)
+  | cons a rest ih =>
+    intro ancs base s hle
+    cases ancs with
+    | nil => exact noCCX_sampleUniformBits c _ s
+    | cons t ancs =>
+      unfold unaryIterSome
+      apply noCCX_castStraight
+      refine noCCX_append _ _ (noCCX_append _ _ (noCCX_append _ _ ?_ ?_) ?_) ?_
+      · refine ⟨(by intro _ _ _ h; cases h), ?_⟩
+        unfold andFwd
+        split_ifs
+        · trivial
+        · apply noCCX_castStraight; exact noCCX_compileProg q y _
+      · exact ih t ancs base (s + 1) (by omega)
+      · exact ⟨(by intro _ _ _ h; cases h), (by intro _ _ _ h; cases h),
+          ih t ancs (base + 2 ^ rest.length) (s + 1 + 2 * (2 ^ rest.length - 1)) (by omega)⟩
+      · unfold andUncomp
+        apply noCCX_castStraight
+        have hrg : ∀ {s' e' : Nat} (r : Fin s') (v : Bool) (gs : Circuit) (nxt : Straight n s' e'),
+            (∀ g ∈ gs, ∀ a' b' c', g ≠ .CCX a' b' c') → NoCCX nxt → NoCCX (Bridge.recordGates r v gs nxt) := by
+          intro s' e' r v gs nxt hgs hnxt
+          induction gs with
+          | nil => exact hnxt
+          | cons g gs ihg => exact ⟨hgs g List.mem_cons_self, ihg (fun x hx => hgs x (List.mem_cons_of_mem _ hx))⟩
+        dsimp only [CatProg.noT, mkAndUncompProg, ECDSAAdd.Baselines.normalizeProgram,
+          ECDSAAdd.Baselines.normalizeInstr, WEX.literalT, List.map, Bridge.translate, Bridge.TInstr.step]
+        apply hrg _ _ _ _ (by intro g hg; simp [Bridge.corrsCircuit] at hg)
+        apply hrg _ _ _ _ (by
+          intro g hg a' b' c' hccx
+          simp only [Bridge.corrsCircuit, ECDSAAdd.Baselines.normalizeCorrection, List.map_cons,
+            List.map_nil, List.flatMap_cons, List.flatMap_nil, List.append_nil, Bridge.corrCircuit] at hg
+          by_cases hca : c = a
+          · simp only [hca, ↓reduceIte, Bridge.corrCircuit, pauliZ, List.mem_cons, List.not_mem_nil, or_false] at hg
+            rcases hg with rfl | rfl | rfl <;> cases hccx
+          · simp only [hca, ↓reduceIte, Bridge.corrCircuit, controlledZ, List.mem_cons, List.not_mem_nil, or_false] at hg
+            rcases hg with rfl | rfl | rfl <;> cases hccx)
+        have hncf : ∀ {s' e₁' e₂' : Nat} (h : e₁' = e₂') (p : Straight n s' e₁'),
+            NoCCX p → NoCCX (NaiveChallenge.castFinish h p) := by rintro _ _ _ rfl _ hp; exact hp
+        apply hncf; apply hncf; trivial
+
+private theorem noCCX_unaryIterRoot {n s0 : Nat} (q y : Wire)
+    (leaf : (cur : Nat) → (s0 ≤ cur) → Wire → Nat → Straight n cur cur)
+    (hleaf : ∀ cur hle c idx, NoCCX (leaf cur hle c idx))
+    (a : Wire) (rest ancs : List Wire) (s : Nat) (hle : s0 ≤ s) :
+    NoCCX (unaryIterRoot q y leaf a rest ancs s hle) := by
+  unfold unaryIterRoot
+  apply noCCX_castStraight
+  exact noCCX_append _ _ ⟨(by intro _ _ _ h; cases h), noCCX_unaryIterSome q y leaf hleaf a rest ancs 0 s hle⟩
+    ⟨(by intro _ _ _ h; cases h), noCCX_unaryIterSome q y leaf hleaf a rest ancs (2 ^ rest.length) _ (by omega)⟩
+
+/-! ### `compileLower` Commutation with `append` & Batched Unary-Tree Theorems -/
+
+private theorem literals_append {n a b c : Nat} (gs : Circuit)
+    (p : Straight n a b) (q : Straight n b c) :
+    (AndGadget.literals gs p).append q = AndGadget.literals gs (p.append q) := by
+  induction gs with
+  | nil => rfl
+  | cons g gs ih => simp only [AndGadget.literals, List.foldr_cons, Straight.append]; exact congrArg _ ih
+
+private theorem whenLiterals_append {n a b c : Nat} (r : ConstantBit n) (v : Bool) (gs : Circuit)
+    (p : Straight n a b) (q : Straight n b c) :
+    (ConditionalCatalyst.whenLiterals r v gs p).append q =
+      ConditionalCatalyst.whenLiterals r v gs (p.append q) := by
+  induction gs with
+  | nil => rfl
+  | cons g gs ih => simp only [ConditionalCatalyst.whenLiterals, List.foldr_cons, Straight.append]; exact congrArg _ ih
+
+private theorem recordLiterals_append {n a b c : Nat} (i : Fin a) (v : Bool) (gs : Circuit)
+    (p : Straight n a b) (q : Straight n b c) :
+    (ConditionalCatalyst.recordLiterals i v gs p).append q =
+      ConditionalCatalyst.recordLiterals i v gs (p.append q) := by
+  induction gs with
+  | nil => rfl
+  | cons g gs ih => simp only [ConditionalCatalyst.recordLiterals, List.foldr_cons, Straight.append]; exact congrArg _ ih
+
+private theorem conditionalCatalyst_append {n a b c : Nat} (y : Wire)
+    (p : Straight n a b) (q : Straight n b c) :
+    ConditionalCatalyst.compile y (p.append q) =
+      (ConditionalCatalyst.compile y p).append (ConditionalCatalyst.compile y q) := by
+  induction p with
+  | done => rfl
+  | gate tg next ih =>
+    cases tg with
+    | literal g => simp [Straight.append, ConditionalCatalyst.compile, literals_append, ih]
+    | whenBit r v g => simp [Straight.append, ConditionalCatalyst.compile, whenLiterals_append, ih]
+  | recordGate i v g next ih =>
+    simp [Straight.append, ConditionalCatalyst.compile, recordLiterals_append, ih]
+  | measure w next ih =>
+    simp [Straight.append, ConditionalCatalyst.compile, Straight.append, ih]
+
+private theorem toffoliPrefix_append {n a b c : Nat} (x y t q : Wire)
+    (p : Straight n (a + 1) b) (r : Straight n b c) :
+    (AndGadget.toffoliPrefix x y t q p).append r = AndGadget.toffoliPrefix x y t q (p.append r) := by
+  unfold AndGadget.toffoliPrefix
+  rw [literals_append]
+  rfl
+
+private theorem andGadget_lower_append {n a b c : Nat} (scratch : Wire)
+    (p : Straight n a b) (q : Straight n b c) :
+    ∀ (start : Nat) (recs : Fin a → Fin start),
+      ∃ hfin : (AndGadget.lower scratch (p.append q) start recs).finish =
+          (AndGadget.lower scratch q (AndGadget.lower scratch p start recs).finish
+            (AndGadget.lower scratch p start recs).records).finish,
+        (AndGadget.lower scratch (p.append q) start recs).program =
+          castFinish hfin.symm ((AndGadget.lower scratch p start recs).program.append
+            (AndGadget.lower scratch q (AndGadget.lower scratch p start recs).finish
+              (AndGadget.lower scratch p start recs).records).program) := by
+  induction p with
+  | done => intro start recs; exact ⟨rfl, rfl⟩
+  | gate tg next ih =>
+    intro start recs
+    cases tg with
+    | literal g =>
+      cases g with
+      | CCX x y t =>
+        obtain ⟨hf, hp⟩ := ih q (start + 1) (fun i => (recs i).castSucc)
+        refine ⟨hf, ?_⟩
+        simp only [Straight.append, AndGadget.lower, toffoliPrefix_append]
+        rw [hp]
+        have hcf : ∀ {e₁ e₂ : Nat} (h : e₁ = e₂) (u : Straight n (start + 1) e₁),
+            AndGadget.toffoliPrefix x y t scratch (castFinish h u) =
+            castFinish h (AndGadget.toffoliPrefix x y t scratch u) := by rintro _ _ rfl _; rfl
+        exact hcf hf.symm _
+      | X _ | H _ | P _ _ _ | CX _ _ =>
+        obtain ⟨hf, hp⟩ := ih q start recs
+        refine ⟨hf, ?_⟩
+        simp only [Straight.append, AndGadget.lower]
+        rw [hp]
+        have hcf : ∀ {e₁ e₂ : Nat} (h : e₁ = e₂) (g' : TemplateGate n) (u : Straight n start e₁),
+            Straight.gate g' (castFinish h u) = castFinish h (Straight.gate g' u) := by rintro _ _ rfl _ _; rfl
+        exact hcf hf.symm _ _
+    | whenBit r v g =>
+      obtain ⟨hf, hp⟩ := ih q start recs
+      refine ⟨hf, ?_⟩
+      simp only [Straight.append, AndGadget.lower]
+      rw [hp]
+      have hcf : ∀ {e₁ e₂ : Nat} (h : e₁ = e₂) (g' : TemplateGate n) (u : Straight n start e₁),
+          Straight.gate g' (castFinish h u) = castFinish h (Straight.gate g' u) := by rintro _ _ rfl _ _; rfl
+      exact hcf hf.symm _ _
+  | recordGate i v g next ih =>
+    intro start recs
+    obtain ⟨hf, hp⟩ := ih q start recs
+    refine ⟨hf, ?_⟩
+    simp only [Straight.append, AndGadget.lower]
+    rw [hp]
+    have hcf : ∀ {e₁ e₂ : Nat} (h : e₁ = e₂) (u : Straight n start e₁),
+        Straight.recordGate (recs i) v g (castFinish h u) =
+        castFinish h (Straight.recordGate (recs i) v g u) := by rintro _ _ rfl _; rfl
+    exact hcf hf.symm _
+  | measure w next ih =>
+    intro start recs
+    obtain ⟨hf, hp⟩ := ih q (start + 1) (Fin.lastCases (Fin.last start) (fun i => (recs i).castSucc))
+    refine ⟨hf, ?_⟩
+    simp only [Straight.append, AndGadget.lower]
+    rw [hp]
+    have hcf : ∀ {e₁ e₂ : Nat} (h : e₁ = e₂) (u : Straight n (start + 1) e₁),
+        Straight.measure w (castFinish h u) = castFinish h (Straight.measure w u) := by rintro _ _ rfl _; rfl
+    exact hcf hf.symm _
+
+private theorem conditionalCatalyst_castFinish {n s e₁ e₂ : Nat} (y : Wire)
+    (h : e₁ = e₂) (p : Straight n s e₁) :
+    ConditionalCatalyst.compile y (castFinish h p) = castFinish h (ConditionalCatalyst.compile y p) := by
+  subst h; rfl
+
+private theorem compileLower_append {n a b c : Nat} (q y : Wire)
+    (p : Straight n a b) (r : Straight n b c) (start : Nat) (recs : Fin a → Fin start) :
+    ∃ hfin : (compileLower q y (p.append r) start recs).finish =
+        (compileLower q y r (compileLower q y p start recs).finish
+          (compileLower q y p start recs).records).finish,
+      (compileLower q y (p.append r) start recs).program =
+        castFinish hfin.symm ((compileLower q y p start recs).program.append
+          (compileLower q y r (compileLower q y p start recs).finish
+            (compileLower q y p start recs).records).program) := by
+  obtain ⟨hf, hp⟩ := andGadget_lower_append q p r start recs
+  refine ⟨hf, ?_⟩
+  unfold compileLower
+  dsimp only
+  rw [hp, conditionalCatalyst_castFinish, conditionalCatalyst_append]
+
+private theorem compileLower_castFinish {n a b₁ b₂ : Nat} (q y : Wire) (h : b₁ = b₂)
+    (p : Straight n a b₁) (start : Nat) (recs : Fin a → Fin start) :
+    ∃ hfin : (compileLower q y (castFinish h p) start recs).finish =
+        (compileLower q y p start recs).finish,
+      (compileLower q y (castFinish h p) start recs).program =
+        castFinish hfin.symm (compileLower q y p start recs).program := by
+  subst h; exact ⟨rfl, rfl⟩
+
+private theorem compileLower_naiveCastFinish {n a b₁ b₂ : Nat} (q y : Wire) (h : b₁ = b₂)
+    (p : Straight n a b₁) (start : Nat) (recs : Fin a → Fin start) :
+    ∃ hfin : (compileLower q y (NaiveChallenge.castFinish h p) start recs).finish =
+        (compileLower q y p start recs).finish,
+      (compileLower q y (NaiveChallenge.castFinish h p) start recs).program =
+        castFinish hfin.symm (compileLower q y p start recs).program := by
+  subst h; exact ⟨rfl, rfl⟩
+
+/-- `compileLower qWire yWire` on a `literalProgram (computeZeroAnd root bit path)` starts with `X bit`,
+    ends with `X bit`, and has `0` EPR on `topo8` when `{root, bit, path} ⊆ QPU 0`! -/
+private theorem compileLower_computeZeroAnd_props {n s : Nat} (root bit path : Wire)
+    (hroot : owner8 root = 0) (hbit : owner8 bit = 0) (hpath : owner8 path = 0)
+    (start : Nat) (recs : Fin s → Fin start) :
+    let r := compileLower (n := n) qWire yWire (literalProgram (computeZeroAnd root bit path)) start recs
+    StartsStrongBarrier r.program ∧ EndsStrongBarrier r.program ∧
+    compiledEpr topo8 r.program = 0 := by
+  simp only [computeZeroAnd, literalProgram, gateProgram, compileLower, AndGadget.lower,
+    ConditionalCatalyst.compile, AndGadget.literals, List.map, List.foldr,
+    ConditionalCatalyst.replacement, AndGadget.toffoliPrefix, AndGadget.andCompute,
+    AndGadget.parityPhase, AndGadget.xorPhase, List.cons_append, List.nil_append,
+    Catalyst.kick, controlledZ, StartsStrongBarrier, EndsStrongBarrier,
+    IsStrongBarrierGate, templateSlotGate]
+  refine ⟨trivial, trivial, ?_⟩
+  simp [compiledEpr, ConditionalCatalyst.recordLiterals, List.foldr, templateSlotGate, gateEprCost,
+    topo8_owner, hroot, hbit, hpath, owner8_qWire, owner8_yWire]
+
+/-- `compileLower qWire yWire` on `literalProgram [.X w]` is `.gate (.literal (.X w)) .done`. -/
+private theorem compileLower_litX {n s : Nat} (w : Wire) (start : Nat) (recs : Fin s → Fin start) :
+    (compileLower (n := n) qWire yWire (literalProgram [.X w]) start recs).program =
+      castFinish rfl (.gate (.literal (.X w)) .done) := rfl
+
+private theorem compiledEpr_compileLower_litX {n s : Nat} (topo : DistTopology) (w : Wire)
+    (start : Nat) (recs : Fin s → Fin start) :
+    compiledEpr topo (compileLower (n := n) qWire yWire (literalProgram [.X w]) start recs).program = 0 :=
+  rfl
+
+/-- `compileLower qWire yWire` on `literalProgram [.CX a b]` is `.gate (.literal (.CX a b)) .done`. -/
+private theorem compileLower_litCX {n s : Nat} (a b : Wire) (start : Nat) (recs : Fin s → Fin start) :
+    (compileLower (n := n) qWire yWire (literalProgram [.CX a b]) start recs).program =
+      castFinish rfl (.gate (.literal (.CX a b)) .done) := rfl
+
+/-- `compileLower qWire yWire` on `andEraseProgram` starts with `.measure` and has `0` EPR on QPU 0! -/
+private theorem compileLower_andErase_props {n s : Nat} (a b t : Wire)
+    (ha : owner8 a = 0) (hb : owner8 b = 0) (_ht : owner8 t = 0)
+    (start : Nat) (recs : Fin s → Fin start) :
+    let r := compileLower (n := n) qWire yWire (andEraseProgram n s a b t) start recs
+    StartsStrongBarrier r.program ∧ compiledEpr topo8 r.program = 0 := by
+  dsimp only [andEraseProgram, recordGates, controlledZ, compileLower, AndGadget.lower,
+    ConditionalCatalyst.compile, ConditionalCatalyst.recordLiterals, List.foldr,
+    ConditionalCatalyst.replacement]
+  refine ⟨trivial, ?_⟩
+  simp [compiledEpr, gateEprCost, topo8_owner, ha, hb]
+
+/-- `compileLower qWire yWire` on `gateProgram (portLeaf ports addr ctrl)` is a pure valid `CX` burst
+    of template gates! -/
+private theorem compileLower_portLeaf_burst {n s : Nat} (ports : List (WEX.LookupPort n))
+    (addr : Nat) (ctrl : Wire) (hctrl : ctrl < 1355)
+    (hports : ∀ p ∈ ports, p.target < 1355 ∧ p.target ≠ ctrl)
+    (start : Nat) (recs : Fin s → Fin start) :
+    ∃ items : List (BurstItem n start),
+      (∀ it ∈ items, BurstItemValid topo8 ctrl it) ∧
+      (∀ it ∈ items, ∃ tg c t, it = .cx (.template tg) c t) ∧
+      ∃ hfin : (compileLower qWire yWire (gateProgram (WEX.portLeaf ports addr ctrl)) start recs).finish = start,
+        (compileLower qWire yWire (gateProgram (WEX.portLeaf ports addr ctrl)) start recs).program =
+          castFinish hfin.symm (reconstructBurst items .done) := by
+  induction ports with
+  | nil => exact ⟨[], (fun _ h => nomatch h), (fun _ h => nomatch h), rfl, rfl⟩
+  | cons p ps ih =>
+    have hp := hports p List.mem_cons_self
+    obtain ⟨items, hval, htm, hf, hprog⟩ := ih (fun x hx => hports x (List.mem_cons_of_mem _ hx))
+    let it0 : BurstItem n start := .cx (.template (.whenBit (p.ref addr) p.value (.CX ctrl p.target))) ctrl p.target
+    refine ⟨it0 :: items, ?_, ?_, hf, ?_⟩
+    · intro it hit
+      rcases List.mem_cons.mp hit with rfl | hm
+      · exact ⟨rfl, rfl, hp.2.symm, hctrl, hp.1⟩
+      · exact hval it hm
+    · intro it hit
+      rcases List.mem_cons.mp hit with rfl | hm
+      · exact ⟨_, _, _, rfl⟩
+      · exact htm it hm
+    · change (compileLower qWire yWire
+        (.gate (.whenBit (p.ref addr) p.value (.CX ctrl p.target)) (gateProgram (WEX.portLeaf ps addr ctrl)))
+        start recs).program = _
+      unfold compileLower at hprog ⊢
+      dsimp only [AndGadget.lower, ConditionalCatalyst.compile, ConditionalCatalyst.replacement,
+        ConditionalCatalyst.whenLiterals, List.foldr] at hprog ⊢
+      rw [hprog]
+      have hcf : ∀ {e₁ e₂ : Nat} (h : e₁ = e₂) (tg' : TemplateGate n) (u : Straight n start e₁),
+          Straight.gate tg' (castFinish h u) = castFinish h (Straight.gate tg' u) := by rintro _ _ rfl _ _; rfl
+      exact hcf hf.symm _ _
+
+private theorem straight_append_done {n a b : Nat} (p : Straight n a b) :
+    p.append .done = p := by
+  induction p with
+  | done => rfl
+  | gate _ _ ih => simp [Straight.append, ih]
+  | recordGate _ _ _ _ ih => simp [Straight.append, ih]
+  | measure _ _ ih => simp [Straight.append, ih]
+
+private theorem lookupProgram_append {n₁ : Nat} (ops₁ ops₂ : List (LookupOp n₁)) :
+    ∀ (s : Nat),
+      lookupProgram n₁ (ops₁ ++ ops₂) s =
+        castFinish (by rw [lookupMeasurements_append]; omega)
+          ((lookupProgram n₁ ops₁ s).append (lookupProgram n₁ ops₂ (s + lookupMeasurements ops₁))) := by
+  induction ops₁ with
+  | nil =>
+    intro s
+    simp only [List.nil_append, lookupProgram, lookupMeasurements, Straight.append, Nat.add_zero]
+    rfl
+  | cons op ops₁ ih =>
+    intro s
+    cases op with
+    | gates gs =>
+      simp only [List.cons_append, lookupProgram, lookupMeasurements]
+      rw [ih s]
+      have hcf_r : ∀ {a' b' c₁ c₂ : Nat} (hc : c₁ = c₂) (u : Straight n₁ a' b') (v : Straight n₁ b' c₁),
+          u.append (castFinish hc v) = castFinish hc (u.append v) := by rintro _ _ _ _ rfl _ _; rfl
+      rw [hcf_r, ← straight_append_assoc]
+    | erase a b t =>
+      simp only [List.cons_append, lookupProgram, lookupMeasurements]
+      rw [ih (s + 1)]
+      have hcf_r : ∀ {a' b' c₁ c₂ : Nat} (hc : c₁ = c₂) (u : Straight n₁ a' b') (v : Straight n₁ b' c₁),
+          u.append (castFinish hc v) = castFinish hc (u.append v) := by rintro _ _ _ _ rfl _ _; rfl
+      have hcf_cf : ∀ {a' c₁ c₂ c₃ : Nat} (h1 : c₁ = c₂) (h2 : c₂ = c₃) (u : Straight n₁ a' c₁),
+          castFinish h2 (castFinish h1 u) = castFinish (h1.trans h2) u := by rintro _ _ _ _ rfl rfl _; rfl
+      rw [hcf_r, hcf_cf, ← straight_append_assoc]
+      have hgen : ∀ (m1 m2 : Nat) (hm : m1 = m2)
+          (u : Straight n₁ s m1)
+          (h1 : m1 + lookupMeasurements ops₂ = s + lookupMeasurements (LookupOp.erase a b t :: (ops₁ ++ ops₂)))
+          (h2 : m2 + lookupMeasurements ops₂ = s + lookupMeasurements (LookupOp.erase a b t :: (ops₁ ++ ops₂))),
+          castFinish h1 (u.append (lookupProgram n₁ ops₂ m1)) =
+          castFinish h2 ((castFinish hm u).append (lookupProgram n₁ ops₂ m2)) := by
+        rintro m1 _ rfl u h1 h2; rfl
+      exact hgen (s + 1 + lookupMeasurements ops₁) (s + (1 + lookupMeasurements ops₁)) (by omega)
+        ((andEraseProgram n₁ s a b t).append (lookupProgram n₁ ops₁ (s + 1))) _ _
+
+/-- Batched EPR bound for `compileLower qWire yWire` on a `unaryLookupOps (portLeaf ports)` tree
+    under ANY `T : StraightTransform` and ANY non-`recordGate` continuation `tail`! -/
+private theorem batchedEpr_compileLower_unaryLookup_aux {n₁ n₂ : Nat} (T : StraightTransform n₁ n₂)
+    (ports : List (WEX.LookupPort n₁)) (tree : UnaryActionTree) (root : Wire) (paths : List Wire)
+    (hl : tree.Layout root paths)
+    (hroot_lt : root < 1355) (hroot : owner8 root = 0)
+    (hpaths_lt : ∀ w ∈ paths, w < 1355) (hpaths : ∀ w ∈ paths, owner8 w = 0)
+    (hidx : ∀ w ∈ tree.indexWires, owner8 w = 0)
+    (hports_lt : ∀ p ∈ ports, p.target < 1355)
+    (hdisj : ∀ p ∈ ports, p.target ≠ root ∧ p.target ∉ paths) :
+    ∀ {e : Nat} (s start : Nat) (recs : Fin s → Fin start)
+      (tail : Straight n₁ (compileLower qWire yWire
+        (lookupProgram n₁ (unaryLookupOps (WEX.portLeaf ports) tree root paths) s) start recs).finish e),
+      (∀ i v g r, T.apply tail ≠ .recordGate i v g r) →
+      (splitBurst topo8 root (T.apply tail) = ([], T.apply tail)) →
+      batchedEpr topo8 (T.apply ((compileLower qWire yWire
+        (lookupProgram n₁ (unaryLookupOps (WEX.portLeaf ports) tree root paths) s) start recs).program.append tail)) ≤
+      7 * tree.leaves + batchedEpr topo8 (T.apply tail) ∧
+      (∀ i v g r, T.apply ((compileLower qWire yWire
+        (lookupProgram n₁ (unaryLookupOps (WEX.portLeaf ports) tree root paths) s) start recs).program.append tail) ≠
+        .recordGate i v g r) := by
+  induction hl with
+  | leaf label root paths _ =>
+    intro e s start recs tail htail_notrec htail_stop
+    revert tail htail_notrec htail_stop
+    simp only [unaryLookupOps, lookupProgram, UnaryActionTree.leaves, Nat.mul_one]
+    rw [straight_append_done]
+    intro tail htail_notrec htail_stop
+    obtain ⟨items, hval, htm, hfin, hprog⟩ := compileLower_portLeaf_burst ports label root hroot_lt
+      (fun p hp => ⟨hports_lt p hp, (hdisj p hp).1⟩) start recs
+    rw [hprog, castFinish_append_cast, ← reconstructBurst_append,
+        T.apply_reconstructBurst topo8 root items hval]
+    have htr_epr : ∀ {a b : Nat} (h : a = b) (u : Straight n₁ a e),
+        batchedEpr topo8 (T.apply (h ▸ u)) = batchedEpr topo8 (T.apply u) := by rintro _ _ rfl _; rfl
+    have htr_stop : ∀ {a b : Nat} (h : a = b) (u : Straight n₁ a e),
+        splitBurst topo8 root (T.apply u) = ([], T.apply u) →
+        splitBurst topo8 root (T.apply (h ▸ u)) = ([], T.apply (h ▸ u)) := by rintro _ _ rfl _ hs; exact hs
+    have htr_nr : ∀ {a b : Nat} (h : a = b) (u : Straight n₁ a e),
+        (∀ i v g r, T.apply u ≠ .recordGate i v g r) →
+        (∀ i v g r, T.apply (h ▸ u) ≠ .recordGate i v g r) := by rintro _ _ rfl _ hn; exact hn
+    have hbm := batchedEpr_reconstructBurst_le_of_stop topo8 root (items.map T.mapBurstItem)
+      (T.mapBurstItem_valid topo8 root items hval) (T.apply (hfin.symm.symm ▸ tail))
+      (htr_stop hfin.symm.symm tail htail_stop) (htr_nr hfin.symm.symm tail htail_notrec)
+    have hnq : topo8.numQpus - 1 = 7 := rfl
+    rw [hnq, htr_epr hfin.symm.symm tail] at hbm
+    refine ⟨hbm, ?_⟩
+    cases items with
+    | nil => exact htr_nr hfin.symm.symm tail htail_notrec
+    | cons it rest =>
+      obtain ⟨tg, c, t, rfl⟩ := htm it List.mem_cons_self
+      simp [List.map_cons, StraightTransform.mapBurstItem, reconstructBurst]
+  | node bit root path zero one rest hnd _ _ ihz iho =>
+    intro e s start recs tail htail_notrec _
+    have hbit : owner8 bit = 0 := hidx bit (by simp [UnaryActionTree.indexWires])
+    have hpath_lt : path < 1355 := hpaths_lt path List.mem_cons_self
+    have hpath : owner8 path = 0 := hpaths path List.mem_cons_self
+    have hrest_lt : ∀ w ∈ rest, w < 1355 := fun w hw => hpaths_lt w (List.mem_cons_of_mem _ hw)
+    have hrest : ∀ w ∈ rest, owner8 w = 0 := fun w hw => hpaths w (List.mem_cons_of_mem _ hw)
+    have hidxZ : ∀ w ∈ zero.indexWires, owner8 w = 0 := fun w hw => hidx w (by simp [UnaryActionTree.indexWires, hw])
+    have hidxO : ∀ w ∈ one.indexWires, owner8 w = 0 := fun w hw => hidx w (by simp [UnaryActionTree.indexWires, hw])
+    have hdisjP : ∀ p ∈ ports, p.target ≠ path ∧ p.target ∉ rest := fun p hp => by
+      have hnp := (hdisj p hp).2
+      exact ⟨fun h => hnp (h ▸ List.mem_cons_self), fun h => hnp (List.mem_cons_of_mem _ h)⟩
+    have hrp_ne : root ≠ path := by
+      have h1 := (List.nodup_cons.mp hnd).1
+      intro h; exact h1 (h ▸ List.mem_append_right _ List.mem_cons_self)
+    -- Split `unaryLookupOps` cleanly into `A ++ (Z ++ (C1 ++ (O ++ (C2 ++ E))))`
+    have hops_eq : unaryLookupOps (WEX.portLeaf ports) (.node bit zero one) root (path :: rest) =
+        [ordinaryOp (computeZeroAnd root bit path)] ++
+        (unaryLookupOps (WEX.portLeaf ports) zero path rest ++
+          ([ordinaryOp [.CX root path]] ++
+            (unaryLookupOps (WEX.portLeaf ports) one path rest ++
+              ([ordinaryOp [.CX root path]] ++
+                [ordinaryOp [.X bit], .erase root bit path, ordinaryOp [.X bit]])))) := by
+      simp [unaryLookupOps, List.append_assoc]
+    -- Helper: split `compileLower (lookupProgram (l₁ ++ l₂))` appended to `t`
+    have hsplit : ∀ {e' : Nat} (l₁ l₂ : List (LookupOp n₁)) (s₀ st₀ : Nat) (rc₀ : Fin s₀ → Fin st₀)
+        (t : Straight n₁ (compileLower qWire yWire (lookupProgram n₁ (l₁ ++ l₂) s₀) st₀ rc₀).finish e'),
+        ∃ (r1 : Lowered n₁ (s₀ + lookupMeasurements l₁) st₀)
+          (r2 : Lowered n₁ (s₀ + lookupMeasurements l₁ + lookupMeasurements l₂) r1.finish)
+          (hf : (compileLower qWire yWire (lookupProgram n₁ (l₁ ++ l₂) s₀) st₀ rc₀).finish = r2.finish),
+          r1 = compileLower qWire yWire (lookupProgram n₁ l₁ s₀) st₀ rc₀ ∧
+          r2 = compileLower qWire yWire (lookupProgram n₁ l₂ (s₀ + lookupMeasurements l₁)) r1.finish r1.records ∧
+          (compileLower qWire yWire (lookupProgram n₁ (l₁ ++ l₂) s₀) st₀ rc₀).program.append t =
+            r1.program.append (r2.program.append (hf ▸ t)) := by
+      intro e' l₁ l₂ s₀ st₀ rc₀ t
+      have hlp := lookupProgram_append l₁ l₂ s₀
+      have hlen_eq : s₀ + lookupMeasurements l₁ + lookupMeasurements l₂ = s₀ + lookupMeasurements (l₁ ++ l₂) := by
+        rw [lookupMeasurements_append]; omega
+      obtain ⟨hf1, hp1⟩ := compileLower_castFinish qWire yWire hlen_eq
+        ((lookupProgram n₁ l₁ s₀).append (lookupProgram n₁ l₂ (s₀ + lookupMeasurements l₁))) st₀ rc₀
+      obtain ⟨hf2, hp2⟩ := compileLower_append qWire yWire
+        (lookupProgram n₁ l₁ s₀) (lookupProgram n₁ l₂ (s₀ + lookupMeasurements l₁)) st₀ rc₀
+      have hEq1 : compileLower qWire yWire (lookupProgram n₁ (l₁ ++ l₂) s₀) st₀ rc₀ =
+          compileLower qWire yWire (castFinish hlen_eq
+            ((lookupProgram n₁ l₁ s₀).append (lookupProgram n₁ l₂ (s₀ + lookupMeasurements l₁)))) st₀ rc₀ := by
+        rw [hlp]
+      refine ⟨compileLower qWire yWire (lookupProgram n₁ l₁ s₀) st₀ rc₀,
+              compileLower qWire yWire (lookupProgram n₁ l₂ (s₀ + lookupMeasurements l₁))
+                (compileLower qWire yWire (lookupProgram n₁ l₁ s₀) st₀ rc₀).finish
+                (compileLower qWire yWire (lookupProgram n₁ l₁ s₀) st₀ rc₀).records,
+              (congrArg Lowered.finish hEq1).trans (hf1.trans hf2), rfl, rfl, ?_⟩
+      generalize_proofs hcomb
+      revert hcomb t
+      rw [hEq1]
+      intro t hcomb
+      rw [hp1, hp2, castFinish_append_cast, castFinish_append_cast, straight_append_assoc]
+      have hcast_eq : ∀ {b₀ b₁ b₂ : Nat} (h1 : b₀ = b₁) (h2 : b₁ = b₂) (h12 : b₀ = b₂)
+          (u : Straight n₁ b₀ e'), h2 ▸ (h1 ▸ u) = h12 ▸ u := by rintro _ _ _ rfl rfl _ _; rfl
+      rw [hcast_eq _ _ hcomb t]
+    -- Helper for `ordinaryOp gs`
+    have hord_eq : ∀ (gs : Circuit) (s₀ : Nat),
+        lookupProgram n₁ ([ordinaryOp gs]) s₀ = literalProgram gs := by
+      intro gs s₀
+      simp only [lookupProgram, ordinaryOp, straight_append_done]
+      rfl
+    -- Apply `hsplit` 5 times
+    revert tail htail_notrec
+    rw [hops_eq]
+    intro tail _ _
+    obtain ⟨rA, rRest1, hf1, hrA, hrRest1, hprog1⟩ := hsplit _ _ s start recs tail
+    rw [hprog1]; subst hrRest1
+    obtain ⟨rZ, rRest2, hf2, hrZ, hrRest2, hprog2⟩ := hsplit _ _ _ rA.finish rA.records (hf1 ▸ tail)
+    rw [hprog2]; subst hrRest2
+    obtain ⟨rC1, rRest3, hf3, hrC1, hrRest3, hprog3⟩ := hsplit _ _ _ rZ.finish rZ.records (hf2 ▸ hf1 ▸ tail)
+    rw [hprog3]; subst hrRest3
+    obtain ⟨rO, rRest4, hf4, hrO, hrRest4, hprog4⟩ := hsplit _ _ _ rC1.finish rC1.records (hf3 ▸ hf2 ▸ hf1 ▸ tail)
+    rw [hprog4]; subst hrRest4
+    obtain ⟨rC2, rE, hf5, hrC2, hrE, hprog5⟩ := hsplit _ _ _ rO.finish rO.records (hf4 ▸ hf3 ▸ hf2 ▸ hf1 ▸ tail)
+    rw [hprog5]
+    set tail' := hf5 ▸ hf4 ▸ hf3 ▸ hf2 ▸ hf1 ▸ tail
+    have hrec_epr : ∀ {b₁ b₂ : Nat} (h : b₁ = b₂) (u : Straight n₁ b₁ e),
+        batchedEpr topo8 (T.apply (h ▸ u)) = batchedEpr topo8 (T.apply u) := by rintro _ _ rfl _; rfl
+    have hrec_nr : ∀ {b₁ b₂ : Nat} (h : b₁ = b₂) (u : Straight n₁ b₁ e),
+        (∀ i v g r, T.apply u ≠ .recordGate i v g r) →
+        (∀ i v g r, T.apply (h ▸ u) ≠ .recordGate i v g r) := by rintro _ _ rfl _ hn; exact hn
+    have htail'_epr : batchedEpr topo8 (T.apply tail') = batchedEpr topo8 (T.apply tail) := by
+      simp only [tail', hrec_epr]
+    -- Step 1: Analyze `rE` (`[X bit, erase root bit path, X bit]`)
+    have hrE_props : StartsStrongBarrier rE.program ∧ EndsStrongBarrier rE.program ∧
+        compiledEpr topo8 rE.program = 0 := by
+      rw [hrE]
+      have hE_lp : ∀ (s₀ : Nat), lookupProgram n₁ ([ordinaryOp [.X bit], .erase root bit path, ordinaryOp [.X bit]]) s₀ =
+          castFinish (by simp [lookupMeasurements, ordinaryOp])
+            ((literalProgram [.X bit]).append
+              ((andEraseProgram n₁ s₀ root bit path).append (literalProgram [.X bit]))) := by
+        intro s₀
+        simp only [lookupProgram, ordinaryOp, gateProgram, literalProgram, List.map, straight_append_done,
+          Straight.append]
+        have hcf_g : ∀ {a' c₁ c₂ : Nat} (hc : c₁ = c₂) (tg : TemplateGate n₁) (v : Straight n₁ a' c₁),
+            Straight.gate tg (castFinish hc v) = castFinish hc (Straight.gate tg v) := by rintro _ _ _ rfl _ _; rfl
+        exact hcf_g _ _ _
+      rw [hE_lp]
+      obtain ⟨hfc, hpc⟩ := compileLower_castFinish qWire yWire _ _ rC2.finish rC2.records
+      rw [hpc]
+      obtain ⟨hfa1, hpa1⟩ := compileLower_append qWire yWire (literalProgram [.X bit])
+        ((andEraseProgram n₁ _ root bit path).append (literalProgram [.X bit])) rC2.finish rC2.records
+      rw [hpa1]
+      obtain ⟨hfa2, hpa2⟩ := compileLower_append qWire yWire (andEraseProgram n₁ _ root bit path)
+        (literalProgram [.X bit]) _ _
+      rw [hpa2]
+      have hX1 := compileLower_litX (n := n₁) bit rC2.finish rC2.records
+      have hEr : ∀ {s' st'} (rc' : Fin s' → Fin st'),
+          compiledEpr topo8 (compileLower (n := n₁) qWire yWire (andEraseProgram n₁ s' root bit path) st' rc').program = 0 :=
+        fun rc' => (compileLower_andErase_props (n := n₁) root bit path hroot hbit hpath _ rc').2
+      have hX2 : ∀ {s' st'} (rc' : Fin s' → Fin st'),
+          (compileLower (n := n₁) qWire yWire (literalProgram [.X bit]) st' rc').program =
+            .gate (.literal (.X bit)) .done :=
+        fun rc' => compileLower_litX (n := n₁) bit _ rc'
+      refine ⟨?_, ?_, ?_⟩
+      · apply startsStrongBarrier_castFinish; apply startsStrongBarrier_castFinish
+        rw [hX1]; trivial
+      · apply endsStrongBarrier_castFinish; apply endsStrongBarrier_castFinish
+        apply endsStrongBarrier_append
+        · apply endsStrongBarrier_castFinish
+          apply endsStrongBarrier_append
+          · rw [hX2]; trivial
+          · rw [hX2]; trivial
+        · apply isNonEmpty_castFinish
+          apply isNonEmpty_append_right
+          rw [hX2]; trivial
+      · rw [compiledEpr_castFinish, compiledEpr_castFinish, compiledEpr_append,
+            compiledEpr_castFinish, compiledEpr_append, hX1, hX2, hEr]
+        rfl
+    have hE_epr : batchedEpr topo8 (T.apply (rE.program.append tail')) = batchedEpr topo8 (T.apply tail) := by
+      rw [T.batchedEpr_append_of_endsStrong topo8 rE.program tail' hrE_props.2.1, htail'_epr]
+      have h0 := (T.batchedEpr_le_compiledEpr topo8 rE.program).trans hrE_props.2.2.le
+      omega
+    have hE_notrec : ∀ i v g r, T.apply (rE.program.append tail') ≠ .recordGate i v g r := by
+      cases hrE
+      simp only [lookupProgram, ordinaryOp, gateProgram, List.map, Straight.append, compileLower,
+        AndGadget.lower, ConditionalCatalyst.compile, AndGadget.literals, List.foldr,
+        ConditionalCatalyst.replacement]
+      rw [T.apply_gate_nonP (.literal (.X bit)) _ (by intro _ _ _ h; cases h)]
+      intro _ _ _ _ h; cases h
+    -- Step 2: `rC2` is `.gate (.literal (.CX root path)) .done`!
+    obtain ⟨hfc2, hpc2⟩ : ∃ h : rC2.finish = rO.finish,
+        rC2.program = castFinish h.symm (.gate (.literal (.CX root path)) .done) := by
+      rw [hrC2]; exact ⟨rfl, rfl⟩
+    have hC2_eq : T.apply (rC2.program.append (rE.program.append tail')) =
+        .gate (T.mapTG (.literal (.CX root path))) (T.apply (hfc2.symm.symm ▸ (rE.program.append tail'))) := by
+      rw [hpc2, castFinish_append_cast, Straight.append, Straight.append,
+          T.apply_gate_nonP (.literal (.CX root path)) _ (by intro _ _ _ h; cases h)]
+    have hC2_epr : batchedEpr topo8 (T.apply (rC2.program.append (rE.program.append tail'))) =
+        batchedEpr topo8 (T.apply tail) := by
+      rw [hC2_eq, batchedEpr_local_gate_cx topo8 _ root path (by rw [T.mapTG_slot]; rfl)
+          (by simp [topo8_owner, hroot, hpath]) _ (hrec_nr hfc2.symm.symm _ hE_notrec),
+          hrec_epr, hE_epr]
+    have hC2_notrec : ∀ i v g r, T.apply (rC2.program.append (rE.program.append tail')) ≠ .recordGate i v g r := by
+      rw [hC2_eq]; intro _ _ _ _ h; cases h
+    have hC2_stop : splitBurst topo8 path (T.apply (rC2.program.append (rE.program.append tail'))) =
+        ([], T.apply (rC2.program.append (rE.program.append tail'))) := by
+      rw [hC2_eq]
+      exact splitBurst_eq_nil_of_gate_cx_ne topo8 path _ root path (by rw [T.mapTG_slot]; rfl) hrp_ne _
+    -- Step 3: Apply IH `iho` on `rO`!
+    have hO_res := iho hpath_lt hpath hrest_lt hrest hidxO hdisjP
+      _ rC1.finish rC1.records (hrO ▸ (rC2.program.append (rE.program.append tail')))
+      (by cases hrO; exact hC2_notrec) (by cases hrO; exact hC2_stop)
+    have hO_epr : batchedEpr topo8 (T.apply (rO.program.append (rC2.program.append (rE.program.append tail')))) ≤
+        7 * one.leaves + batchedEpr topo8 (T.apply tail) := by
+      cases hrO; rw [hC2_epr] at hO_res; exact hO_res.1
+    have hO_notrec : ∀ i v g r,
+        T.apply (rO.program.append (rC2.program.append (rE.program.append tail'))) ≠ .recordGate i v g r := by
+      cases hrO; exact hO_res.2
+    -- Step 4: `rC1` is `.gate (.literal (.CX root path)) .done`!
+    obtain ⟨hfc1, hpc1⟩ : ∃ h : rC1.finish = rZ.finish,
+        rC1.program = castFinish h.symm (.gate (.literal (.CX root path)) .done) := by
+      rw [hrC1]; exact ⟨rfl, rfl⟩
+    have hC1_eq : T.apply (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail')))) =
+        .gate (T.mapTG (.literal (.CX root path)))
+          (T.apply (hfc1.symm.symm ▸ (rO.program.append (rC2.program.append (rE.program.append tail'))))) := by
+      rw [hpc1, castFinish_append_cast, Straight.append, Straight.append,
+          T.apply_gate_nonP (.literal (.CX root path)) _ (by intro _ _ _ h; cases h)]
+    have hC1_epr : batchedEpr topo8 (T.apply (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail'))))) ≤
+        7 * one.leaves + batchedEpr topo8 (T.apply tail) := by
+      rw [hC1_eq, batchedEpr_local_gate_cx topo8 _ root path (by rw [T.mapTG_slot]; rfl)
+          (by simp [topo8_owner, hroot, hpath]) _ (hrec_nr hfc1.symm.symm _ hO_notrec), hrec_epr]
+      exact hO_epr
+    have hC1_notrec : ∀ i v g r,
+        T.apply (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail')))) ≠ .recordGate i v g r := by
+      rw [hC1_eq]; intro _ _ _ _ h; cases h
+    have hC1_stop : splitBurst topo8 path (T.apply (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail'))))) =
+        ([], T.apply (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail'))))) := by
+      rw [hC1_eq]
+      exact splitBurst_eq_nil_of_gate_cx_ne topo8 path _ root path (by rw [T.mapTG_slot]; rfl) hrp_ne _
+    -- Step 5: Apply IH `ihz` on `rZ`!
+    have hZ_res := ihz hpath_lt hpath hrest_lt hrest hidxZ hdisjP
+      _ rA.finish rA.records
+      (hrZ ▸ (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail')))))
+      (by cases hrZ; exact hC1_notrec) (by cases hrZ; exact hC1_stop)
+    have hZ_epr : batchedEpr topo8 (T.apply (rZ.program.append (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail')))))) ≤
+        7 * (zero.leaves + one.leaves) + batchedEpr topo8 (T.apply tail) := by
+      cases hrZ; dsimp only at hZ_res; omega
+    -- Step 6: `rA` is `compileLower (computeZeroAnd root bit path)` (`EndsStrongBarrier` + `0` EPR + starts with `X bit`)!
+    have hrA_props : StartsStrongBarrier rA.program ∧ EndsStrongBarrier rA.program ∧
+        compiledEpr topo8 rA.program = 0 := by
+      rw [hrA, hord_eq]
+      exact compileLower_computeZeroAnd_props root bit path hroot hbit hpath start recs
+    rw [T.batchedEpr_append_of_endsStrong topo8 rA.program _ hrA_props.2.1]
+    have hA0 := (T.batchedEpr_le_compiledEpr topo8 rA.program).trans hrA_props.2.2.le
+    refine ⟨by simp only [UnaryActionTree.leaves]; omega, ?_⟩
+    cases hrA
+    simp only [lookupProgram, ordinaryOp, computeZeroAnd, gateProgram, Straight.append, compileLower,
+      AndGadget.lower, ConditionalCatalyst.compile, AndGadget.literals, List.map, List.foldr,
+      ConditionalCatalyst.replacement]
+    rw [T.apply_gate_nonP (.literal (.X bit)) _ (by intro _ _ _ h; cases h)]
+    intro _ _ _ _ h; cases h
+
+/-- Top-level batched EPR bound for `compileLower qWire yWire (lookupProgram (portOps ...))`! -/
+private theorem batchedEpr_compileLower_portOps_le {n₁ n₂ : Nat} (T : StraightTransform n₁ n₂)
+    (ports : List (WEX.LookupPort n₁)) (bits paths : List Wire) (root : Wire)
+    (hl : bits.length ≤ paths.length) (hnd : (root :: bits ++ paths).Nodup)
+    (hroot_lt : root < 1355) (hroot : owner8 root = 0)
+    (hpaths_lt : ∀ w ∈ paths, w < 1355) (hpaths : ∀ w ∈ paths, owner8 w = 0)
+    (hbits : ∀ w ∈ bits, owner8 w = 0)
+    (hports_lt : ∀ p ∈ ports, p.target < 1355)
+    (hdisj : ∀ p ∈ ports, p.target ≠ root ∧ p.target ∉ paths)
+    (s start : Nat) (recs : Fin s → Fin start) :
+    batchedEpr topo8 (T.apply (compileLower qWire yWire
+      (lookupProgram n₁ (WEX.portOps ports bits paths root) s) start recs).program) ≤
+      7 * 2 ^ bits.length := by
+  have hlay := tableAddressTree_layout bits paths root 0 1 hl hnd
+  have hidx : ∀ w ∈ (tableAddressTree bits 0 1).indexWires, owner8 w = 0 := fun w hw =>
+    hbits w ((tableAddressTree_mem_index bits 0 1 w).mp hw)
+  have hres := batchedEpr_compileLower_unaryLookup_aux T ports (tableAddressTree bits 0 1) root paths
+    hlay hroot_lt hroot hpaths_lt hpaths hidx hports_lt hdisj s start recs .done
+    (by rw [T.apply_done]; intro _ _ _ _ h; cases h)
+    (by rw [T.apply_done]; exact splitBurst_eq_nil_of_startsBarrier topo8 root .done trivial)
+  rw [straight_append_done, T.apply_done, batchedEpr_done, Nat.add_zero] at hres
+  have hlv := MeasuredClear.addressTree_leaves bits 0 1
+  rw [hlv] at hres
+  exact hres.1
+
+/-- `compileLower` on `lookupProgram (portOps ...)` ends with a strong barrier whenever `bits ≠ []`. -/
+private theorem endsStrongBarrier_compileLower_portOps {n : Nat}
+    (ports : List (WEX.LookupPort n)) (b : Wire) (bs : List Wire) (p0 : Wire) (ps : List Wire)
+    (root s start : Nat) (recs : Fin s → Fin start) :
+    EndsStrongBarrier (compileLower qWire yWire
+      (lookupProgram n (WEX.portOps ports (b :: bs) (p0 :: ps) root) s) start recs).program ∧
+    IsNonEmpty (compileLower qWire yWire
+      (lookupProgram n (WEX.portOps ports (b :: bs) (p0 :: ps) root) s) start recs).program := by
+  have hops : WEX.portOps ports (b :: bs) (p0 :: ps) root =
+      ([ordinaryOp (computeZeroAnd root b p0)] ++
+        unaryLookupOps (WEX.portLeaf ports) (tableAddressTree bs 0 2) p0 ps ++
+        [ordinaryOp [.CX root p0]] ++
+        unaryLookupOps (WEX.portLeaf ports) (tableAddressTree bs 1 2) p0 ps ++
+        [ordinaryOp [.CX root p0], ordinaryOp [.X b], .erase root b p0]) ++
+      [ordinaryOp [.X b]] := by
+    simp [WEX.portOps, tableAddressTree, unaryLookupOps, List.append_assoc]
+  rw [hops, lookupProgram_append]
+  generalize_proofs hlen
+  obtain ⟨hf1, hp1⟩ := compileLower_castFinish qWire yWire hlen _ start recs
+  obtain ⟨hf2, hp2⟩ := compileLower_append qWire yWire _ _ start recs
+  rw [hp1, hp2]
+  have hX : ∀ {s' st'} (rc' : Fin s' → Fin st'),
+      EndsStrongBarrier (compileLower qWire yWire (lookupProgram n ([ordinaryOp [.X b]]) s') st' rc').program ∧
+      IsNonEmpty (compileLower qWire yWire (lookupProgram n ([ordinaryOp [.X b]]) s') st' rc').program :=
+    fun _ => ⟨trivial, trivial⟩
+  refine ⟨?_, ?_⟩
+  · apply endsStrongBarrier_castFinish; apply endsStrongBarrier_castFinish
+    exact endsStrongBarrier_append _ _ (hX _).1 (hX _).2
+  · apply isNonEmpty_castFinish; apply isNonEmpty_castFinish
+    exact isNonEmpty_append_right _ _ (hX _).2
+
+/-! ### Batched `recordLookupProgram` (`rawFixup16` & `rawFixup17`) -/
+
+/-- `compileLower qWire yWire` on `recordLeaf` is a pure valid `mixedCX` burst! -/
+private theorem compileLower_recordLeaf_burst {n base : Nat}
+    (ports : List (MeasuredClear.RecordPort n base)) (scratch : Wire)
+    (row control start : Nat) (hb : base ≤ start)
+    (hctrl_lt : control < 1355) (hctrl : owner8 control = 0)
+    (hscr_lt : scratch < 1355) (hscr : owner8 scratch = 0)
+    (hcs : control ≠ scratch)
+    (hports : ∀ p ∈ ports, p.target < 1355 ∧ p.target ≠ control ∧ p.target ≠ scratch)
+    (st : Nat) (recs : Fin start → Fin st) :
+    ∃ items : List (BurstItem n st),
+      (∀ it ∈ items, BurstItemValid topo8 control it) ∧
+      (∀ it ∈ items, ∃ tg₁ tg₂ i v c sc t, it = .mixed tg₁ tg₂ i v c sc t) ∧
+      ∃ hfin : (compileLower qWire yWire (MeasuredClear.recordLeaf ports scratch row control start hb) st recs).finish = st,
+        (compileLower qWire yWire (MeasuredClear.recordLeaf ports scratch row control start hb) st recs).program =
+          castFinish hfin.symm (reconstructBurst items .done) := by
+  induction ports with
+  | nil => exact ⟨[], (fun _ h => nomatch h), (fun _ h => nomatch h), rfl, rfl⟩
+  | cons p ps ih =>
+    have hp := hports p List.mem_cons_self
+    obtain ⟨items, hval, hmx, hf, hprog⟩ := ih (fun x hx => hports x (List.mem_cons_of_mem _ hx))
+    let tg : TemplateGate n := .whenBit (p.ref row) p.value (.CX control scratch)
+    let it0 : BurstItem n st := .mixed tg tg (recs (Fin.castLE hb p.record)) true control scratch p.target
+    refine ⟨it0 :: items, ?_, ?_, hf, ?_⟩
+    · intro it hit
+      rcases List.mem_cons.mp hit with rfl | hm
+      · exact ⟨rfl, rfl, rfl, by simp [templateSameCond, tg], hcs, hp.2.2.symm, hp.2.1.symm,
+          hctrl_lt, hscr_lt, hp.1, by simp [topo8_owner, hscr, hctrl]⟩
+      · exact hval it hm
+    · intro it hit
+      rcases List.mem_cons.mp hit with rfl | hm
+      · exact ⟨_, _, _, _, _, _, _, rfl⟩
+      · exact hmx it hm
+    · simp only [MeasuredClear.recordLeaf, MeasuredClear.mixedCX, Straight.append]
+      unfold compileLower at hprog ⊢
+      dsimp only [AndGadget.lower, ConditionalCatalyst.compile, ConditionalCatalyst.replacement,
+        ConditionalCatalyst.whenLiterals, ConditionalCatalyst.recordLiterals, List.foldr] at hprog ⊢
+      rw [hprog]
+      have hcf_g : ∀ {e₁ e₂ : Nat} (h : e₁ = e₂) (tg₁' tg₂' : TemplateGate n)
+          (i' : Fin st) (v' : Bool) (g' : Gate) (u : Straight n st e₁),
+          Straight.gate tg₁' (.recordGate i' v' g' (.gate tg₂' (.recordGate i' v' g' (castFinish h u)))) =
+          castFinish h (Straight.gate tg₁' (.recordGate i' v' g' (.gate tg₂' (.recordGate i' v' g' u)))) := by
+        rintro _ _ rfl _ _ _ _ _ _; rfl
+      exact hcf_g hf.symm _ _ _ _ _ _
+
+private theorem recordLookupProgram_append {n₁ base : Nat}
+    (ports : List (MeasuredClear.RecordPort n₁ base)) (scratch : Wire)
+    (ops₁ ops₂ : List MeasuredClear.RecordLookupOp) :
+    ∀ (s : Nat) (hb : base ≤ s),
+      MeasuredClear.recordLookupProgram ports scratch (ops₁ ++ ops₂) s hb =
+        castFinish (by rw [MeasuredClear.recordMeasurements_append]; omega)
+          ((MeasuredClear.recordLookupProgram ports scratch ops₁ s hb).append
+            (MeasuredClear.recordLookupProgram ports scratch ops₂
+              (s + MeasuredClear.recordMeasurements ops₁) (hb.trans (Nat.le_add_right _ _)))) := by
+  induction ops₁ with
+  | nil =>
+    intro s hb
+    simp only [List.nil_append, MeasuredClear.recordLookupProgram, MeasuredClear.recordMeasurements,
+      Straight.append, Nat.add_zero]
+    rfl
+  | cons op ops₁ ih =>
+    intro s hb
+    cases op with
+    | gates gs =>
+      simp only [List.cons_append, MeasuredClear.recordLookupProgram, MeasuredClear.recordMeasurements]
+      rw [ih s hb]
+      have hcf_r : ∀ {a' b' c₁ c₂ : Nat} (hc : c₁ = c₂) (u : Straight n₁ a' b') (v : Straight n₁ b' c₁),
+          u.append (castFinish hc v) = castFinish hc (u.append v) := by rintro _ _ _ _ rfl _ _; rfl
+      rw [hcf_r, ← straight_append_assoc]
+    | leaf row ctrl =>
+      simp only [List.cons_append, MeasuredClear.recordLookupProgram, MeasuredClear.recordMeasurements]
+      rw [ih s hb]
+      have hcf_r : ∀ {a' b' c₁ c₂ : Nat} (hc : c₁ = c₂) (u : Straight n₁ a' b') (v : Straight n₁ b' c₁),
+          u.append (castFinish hc v) = castFinish hc (u.append v) := by rintro _ _ _ _ rfl _ _; rfl
+      rw [hcf_r, ← straight_append_assoc]
+    | erase a b t =>
+      simp only [List.cons_append, MeasuredClear.recordLookupProgram, MeasuredClear.recordMeasurements]
+      rw [ih (s + 1) (hb.trans (Nat.le_succ s))]
+      have hcf_r : ∀ {a' b' c₁ c₂ : Nat} (hc : c₁ = c₂) (u : Straight n₁ a' b') (v : Straight n₁ b' c₁),
+          u.append (castFinish hc v) = castFinish hc (u.append v) := by rintro _ _ _ _ rfl _ _; rfl
+      have hcf_cf : ∀ {a' c₁ c₂ c₃ : Nat} (h1 : c₁ = c₂) (h2 : c₂ = c₃) (u : Straight n₁ a' c₁),
+          castFinish h2 (castFinish h1 u) = castFinish (h1.trans h2) u := by rintro _ _ _ _ rfl rfl _; rfl
+      rw [hcf_r, hcf_cf, ← straight_append_assoc]
+      have hgen : ∀ (m1 m2 : Nat) (hm : m1 = m2) (hb1 : base ≤ m1) (hb2 : base ≤ m2)
+          (u : Straight n₁ s m1)
+          (h1 : m1 + MeasuredClear.recordMeasurements ops₂ =
+            s + MeasuredClear.recordMeasurements (.erase a b t :: (ops₁ ++ ops₂)))
+          (h2 : m2 + MeasuredClear.recordMeasurements ops₂ =
+            s + MeasuredClear.recordMeasurements (.erase a b t :: (ops₁ ++ ops₂))),
+          castFinish h1 (u.append (MeasuredClear.recordLookupProgram ports scratch ops₂ m1 hb1)) =
+          castFinish h2 ((castFinish hm u).append (MeasuredClear.recordLookupProgram ports scratch ops₂ m2 hb2)) := by
+        rintro m1 _ rfl hb1 hb2 u h1 h2; rfl
+      exact hgen (s + 1 + MeasuredClear.recordMeasurements ops₁) (s + (1 + MeasuredClear.recordMeasurements ops₁))
+        (by omega) _ _ ((andEraseProgram n₁ s a b t).append (MeasuredClear.recordLookupProgram ports scratch ops₁ (s + 1) (hb.trans (Nat.le_succ s)))) _ _
+
+/-- Batched EPR bound for `compileLower qWire yWire` on a `recordLookupProgram` (`rawFixup16/17`)!
+    Each of the 256 leaves costs `≤ 7` EPR (total **`≤ 1,792` EPR** instead of `680,000,000` EPR!!). -/
+private theorem batchedEpr_compileLower_recordLookup_aux {n₁ n₂ base : Nat}
+    (T : StraightTransform n₁ n₂)
+    (ports : List (MeasuredClear.RecordPort n₁ base)) (scratch : Wire)
+    (tree : UnaryActionTree) (root : Wire) (paths : List Wire)
+    (hl : tree.Layout root paths)
+    (hscr_lt : scratch < 1355) (hscr : owner8 scratch = 0)
+    (hroot_lt : root < 1355) (hroot : owner8 root = 0) (hroot_scr : root ≠ scratch)
+    (hpaths_lt : ∀ w ∈ paths, w < 1355) (hpaths : ∀ w ∈ paths, owner8 w = 0)
+    (hpaths_scr : ∀ w ∈ paths, w ≠ scratch)
+    (hidx : ∀ w ∈ tree.indexWires, owner8 w = 0)
+    (hports_lt : ∀ p ∈ ports, p.target < 1355)
+    (hdisj : ∀ p ∈ ports, p.target ≠ root ∧ p.target ≠ scratch ∧ p.target ∉ paths) :
+    ∀ {e : Nat} (s : Nat) (hb : base ≤ s) (start : Nat) (recs : Fin s → Fin start)
+      (tail : Straight n₁ (compileLower qWire yWire
+        (MeasuredClear.recordLookupProgram ports scratch
+          (MeasuredClear.recordUnaryOps tree root paths) s hb) start recs).finish e),
+      (∀ i v g r, T.apply tail ≠ .recordGate i v g r) →
+      (splitBurst topo8 root (T.apply tail) = ([], T.apply tail)) →
+      batchedEpr topo8 (T.apply ((compileLower qWire yWire
+        (MeasuredClear.recordLookupProgram ports scratch
+          (MeasuredClear.recordUnaryOps tree root paths) s hb) start recs).program.append tail)) ≤
+      7 * tree.leaves + batchedEpr topo8 (T.apply tail) ∧
+      (∀ i v g r, T.apply ((compileLower qWire yWire
+        (MeasuredClear.recordLookupProgram ports scratch
+          (MeasuredClear.recordUnaryOps tree root paths) s hb) start recs).program.append tail) ≠
+        .recordGate i v g r) := by
+  induction hl with
+  | leaf row root paths _ =>
+    intro e s hb start recs tail htail_notrec htail_stop
+    revert tail htail_notrec htail_stop
+    simp only [MeasuredClear.recordUnaryOps, MeasuredClear.recordLookupProgram, UnaryActionTree.leaves, Nat.mul_one]
+    rw [straight_append_done]
+    intro tail htail_notrec htail_stop
+    obtain ⟨items, hval, hmx, hfin, hprog⟩ := compileLower_recordLeaf_burst ports scratch row root s hb
+      hroot_lt hroot hscr_lt hscr hroot_scr
+      (fun p hp => ⟨hports_lt p hp, (hdisj p hp).1, (hdisj p hp).2.1⟩) start recs
+    rw [hprog, castFinish_append_cast, ← reconstructBurst_append,
+        T.apply_reconstructBurst topo8 root items hval]
+    have htr_epr : ∀ {a b : Nat} (h : a = b) (u : Straight n₁ a e),
+        batchedEpr topo8 (T.apply (h ▸ u)) = batchedEpr topo8 (T.apply u) := by rintro _ _ rfl _; rfl
+    have htr_stop : ∀ {a b : Nat} (h : a = b) (u : Straight n₁ a e),
+        splitBurst topo8 root (T.apply u) = ([], T.apply u) →
+        splitBurst topo8 root (T.apply (h ▸ u)) = ([], T.apply (h ▸ u)) := by rintro _ _ rfl _ hs; exact hs
+    have htr_nr : ∀ {a b : Nat} (h : a = b) (u : Straight n₁ a e),
+        (∀ i v g r, T.apply u ≠ .recordGate i v g r) →
+        (∀ i v g r, T.apply (h ▸ u) ≠ .recordGate i v g r) := by rintro _ _ rfl _ hn; exact hn
+    have hbm := batchedEpr_reconstructBurst_le_of_stop topo8 root (items.map T.mapBurstItem)
+      (T.mapBurstItem_valid topo8 root items hval) (T.apply (hfin.symm.symm ▸ tail))
+      (htr_stop hfin.symm.symm tail htail_stop) (htr_nr hfin.symm.symm tail htail_notrec)
+    have hnq : topo8.numQpus - 1 = 7 := rfl
+    rw [hnq, htr_epr hfin.symm.symm tail] at hbm
+    refine ⟨hbm, ?_⟩
+    cases items with
+    | nil => exact htr_nr hfin.symm.symm tail htail_notrec
+    | cons it rest =>
+      obtain ⟨tg₁, tg₂, i, v, c, sc, t, rfl⟩ := hmx it List.mem_cons_self
+      simp [List.map_cons, StraightTransform.mapBurstItem, reconstructBurst]
+  | node bit root path zero one rest hnd _ _ ihz iho =>
+    intro e s hb start recs tail htail_notrec _
+    have hbit : owner8 bit = 0 := hidx bit (by simp [UnaryActionTree.indexWires])
+    have hpath_lt : path < 1355 := hpaths_lt path List.mem_cons_self
+    have hpath : owner8 path = 0 := hpaths path List.mem_cons_self
+    have hpath_scr : path ≠ scratch := hpaths_scr path List.mem_cons_self
+    have hrest_lt : ∀ w ∈ rest, w < 1355 := fun w hw => hpaths_lt w (List.mem_cons_of_mem _ hw)
+    have hrest : ∀ w ∈ rest, owner8 w = 0 := fun w hw => hpaths w (List.mem_cons_of_mem _ hw)
+    have hrest_scr : ∀ w ∈ rest, w ≠ scratch := fun w hw => hpaths_scr w (List.mem_cons_of_mem _ hw)
+    have hidxZ : ∀ w ∈ zero.indexWires, owner8 w = 0 := fun w hw => hidx w (by simp [UnaryActionTree.indexWires, hw])
+    have hidxO : ∀ w ∈ one.indexWires, owner8 w = 0 := fun w hw => hidx w (by simp [UnaryActionTree.indexWires, hw])
+    have hdisjP : ∀ p ∈ ports, p.target ≠ path ∧ p.target ≠ scratch ∧ p.target ∉ rest := fun p hp => by
+      have hnp := (hdisj p hp).2.2
+      exact ⟨fun h => hnp (h ▸ List.mem_cons_self), (hdisj p hp).2.1, fun h => hnp (List.mem_cons_of_mem _ h)⟩
+    have hrp_ne : root ≠ path := by
+      have h1 := (List.nodup_cons.mp hnd).1
+      intro h; exact h1 (h ▸ List.mem_append_right _ List.mem_cons_self)
+    have hops_eq : MeasuredClear.recordUnaryOps (.node bit zero one) root (path :: rest) =
+        [.gates (computeZeroAnd root bit path)] ++
+        (MeasuredClear.recordUnaryOps zero path rest ++
+          ([.gates [.CX root path]] ++
+            (MeasuredClear.recordUnaryOps one path rest ++
+              ([.gates [.CX root path]] ++
+                [.gates [.X bit], .erase root bit path, .gates [.X bit]])))) := by
+      simp [MeasuredClear.recordUnaryOps, List.append_assoc]
+    have hsplit : ∀ {e' : Nat} (l₁ l₂ : List MeasuredClear.RecordLookupOp)
+        (s₀ : Nat) (hb₀ : base ≤ s₀) (st₀ : Nat) (rc₀ : Fin s₀ → Fin st₀)
+        (t : Straight n₁ (compileLower qWire yWire
+          (MeasuredClear.recordLookupProgram ports scratch (l₁ ++ l₂) s₀ hb₀) st₀ rc₀).finish e'),
+        ∃ (r1 : Lowered n₁ (s₀ + MeasuredClear.recordMeasurements l₁) st₀)
+          (r2 : Lowered n₁ (s₀ + MeasuredClear.recordMeasurements l₁ + MeasuredClear.recordMeasurements l₂) r1.finish)
+          (hf : (compileLower qWire yWire
+            (MeasuredClear.recordLookupProgram ports scratch (l₁ ++ l₂) s₀ hb₀) st₀ rc₀).finish = r2.finish),
+          r1 = compileLower qWire yWire (MeasuredClear.recordLookupProgram ports scratch l₁ s₀ hb₀) st₀ rc₀ ∧
+          r2 = compileLower qWire yWire
+            (MeasuredClear.recordLookupProgram ports scratch l₂
+              (s₀ + MeasuredClear.recordMeasurements l₁) (hb₀.trans (Nat.le_add_right _ _)))
+            r1.finish r1.records ∧
+          (compileLower qWire yWire
+            (MeasuredClear.recordLookupProgram ports scratch (l₁ ++ l₂) s₀ hb₀) st₀ rc₀).program.append t =
+            r1.program.append (r2.program.append (hf ▸ t)) := by
+      intro e' l₁ l₂ s₀ hb₀ st₀ rc₀ t
+      have hlp := recordLookupProgram_append ports scratch l₁ l₂ s₀ hb₀
+      have hlen_eq : s₀ + MeasuredClear.recordMeasurements l₁ + MeasuredClear.recordMeasurements l₂ =
+          s₀ + MeasuredClear.recordMeasurements (l₁ ++ l₂) := by
+        rw [MeasuredClear.recordMeasurements_append]; omega
+      obtain ⟨hf1, hp1⟩ := compileLower_castFinish qWire yWire hlen_eq
+        ((MeasuredClear.recordLookupProgram ports scratch l₁ s₀ hb₀).append
+          (MeasuredClear.recordLookupProgram ports scratch l₂
+            (s₀ + MeasuredClear.recordMeasurements l₁) (hb₀.trans (Nat.le_add_right _ _)))) st₀ rc₀
+      obtain ⟨hf2, hp2⟩ := compileLower_append qWire yWire
+        (MeasuredClear.recordLookupProgram ports scratch l₁ s₀ hb₀)
+        (MeasuredClear.recordLookupProgram ports scratch l₂
+          (s₀ + MeasuredClear.recordMeasurements l₁) (hb₀.trans (Nat.le_add_right _ _))) st₀ rc₀
+      have hEq1 : compileLower qWire yWire (MeasuredClear.recordLookupProgram ports scratch (l₁ ++ l₂) s₀ hb₀) st₀ rc₀ =
+          compileLower qWire yWire (castFinish hlen_eq
+            ((MeasuredClear.recordLookupProgram ports scratch l₁ s₀ hb₀).append
+              (MeasuredClear.recordLookupProgram ports scratch l₂
+                (s₀ + MeasuredClear.recordMeasurements l₁) (hb₀.trans (Nat.le_add_right _ _))))) st₀ rc₀ := by
+        rw [hlp]
+      refine ⟨compileLower qWire yWire (MeasuredClear.recordLookupProgram ports scratch l₁ s₀ hb₀) st₀ rc₀,
+              compileLower qWire yWire
+                (MeasuredClear.recordLookupProgram ports scratch l₂
+                  (s₀ + MeasuredClear.recordMeasurements l₁) (hb₀.trans (Nat.le_add_right _ _)))
+                (compileLower qWire yWire (MeasuredClear.recordLookupProgram ports scratch l₁ s₀ hb₀) st₀ rc₀).finish
+                (compileLower qWire yWire (MeasuredClear.recordLookupProgram ports scratch l₁ s₀ hb₀) st₀ rc₀).records,
+              (congrArg Lowered.finish hEq1).trans (hf1.trans hf2), rfl, rfl, ?_⟩
+      generalize_proofs _ hcomb
+      revert hcomb t
+      rw [hEq1]
+      intro t hcomb
+      rw [hp1, hp2, castFinish_append_cast, castFinish_append_cast, straight_append_assoc]
+      have hcast_eq : ∀ {b₀ b₁ b₂ : Nat} (h1 : b₀ = b₁) (h2 : b₁ = b₂) (h12 : b₀ = b₂)
+          (u : Straight n₁ b₀ e'), h2 ▸ (h1 ▸ u) = h12 ▸ u := by rintro _ _ _ rfl rfl _ _; rfl
+      rw [hcast_eq _ _ hcomb t]
+    have hgates_eq : ∀ (gs : Circuit) (s₀ : Nat) (hb₀ : base ≤ s₀),
+        MeasuredClear.recordLookupProgram ports scratch ([.gates gs]) s₀ hb₀ = literalProgram gs := by
+      intro gs s₀ hb₀
+      simp [MeasuredClear.recordLookupProgram, straight_append_done]
+    revert tail htail_notrec
+    rw [hops_eq]
+    intro tail _ _
+    obtain ⟨rA, rRest1, hf1, hrA, hrRest1, hprog1⟩ := hsplit _ _ s hb start recs tail
+    rw [hprog1]; subst hrRest1
+    obtain ⟨rZ, rRest2, hf2, hrZ, hrRest2, hprog2⟩ := hsplit _ _ _ _ rA.finish rA.records (hf1 ▸ tail)
+    rw [hprog2]; subst hrRest2
+    obtain ⟨rC1, rRest3, hf3, hrC1, hrRest3, hprog3⟩ := hsplit _ _ _ _ rZ.finish rZ.records (hf2 ▸ hf1 ▸ tail)
+    rw [hprog3]; subst hrRest3
+    obtain ⟨rO, rRest4, hf4, hrO, hrRest4, hprog4⟩ := hsplit _ _ _ _ rC1.finish rC1.records (hf3 ▸ hf2 ▸ hf1 ▸ tail)
+    rw [hprog4]; subst hrRest4
+    obtain ⟨rC2, rE, hf5, hrC2, hrE, hprog5⟩ := hsplit _ _ _ _ rO.finish rO.records (hf4 ▸ hf3 ▸ hf2 ▸ hf1 ▸ tail)
+    rw [hprog5]
+    set tail' := hf5 ▸ hf4 ▸ hf3 ▸ hf2 ▸ hf1 ▸ tail
+    have hrec_epr : ∀ {b₁ b₂ : Nat} (h : b₁ = b₂) (u : Straight n₁ b₁ e),
+        batchedEpr topo8 (T.apply (h ▸ u)) = batchedEpr topo8 (T.apply u) := by rintro _ _ rfl _; rfl
+    have hrec_nr : ∀ {b₁ b₂ : Nat} (h : b₁ = b₂) (u : Straight n₁ b₁ e),
+        (∀ i v g r, T.apply u ≠ .recordGate i v g r) →
+        (∀ i v g r, T.apply (h ▸ u) ≠ .recordGate i v g r) := by rintro _ _ rfl _ hn; exact hn
+    have htail'_epr : batchedEpr topo8 (T.apply tail') = batchedEpr topo8 (T.apply tail) := by
+      simp only [tail', hrec_epr]
+    -- Step 1: `rE`
+    have hrE_props : EndsStrongBarrier rE.program ∧ compiledEpr topo8 rE.program = 0 := by
+      rw [hrE]
+      have hE_lp : ∀ (s₀ : Nat) (hb₀ : base ≤ s₀), MeasuredClear.recordLookupProgram ports scratch
+          ([.gates [.X bit], .erase root bit path, .gates [.X bit]]) s₀ hb₀ =
+          castFinish (by simp [MeasuredClear.recordMeasurements])
+            ((literalProgram [.X bit]).append
+              ((andEraseProgram n₁ s₀ root bit path).append (literalProgram [.X bit]))) := by
+        intro s₀ hb₀
+        simp only [MeasuredClear.recordLookupProgram, literalProgram, gateProgram, List.map,
+          straight_append_done, Straight.append]
+        have hcf_g : ∀ {a' c₁ c₂ : Nat} (hc : c₁ = c₂) (tg : TemplateGate n₁) (v : Straight n₁ a' c₁),
+            Straight.gate tg (castFinish hc v) = castFinish hc (Straight.gate tg v) := by rintro _ _ _ rfl _ _; rfl
+        exact hcf_g _ _ _
+      rw [hE_lp]
+      obtain ⟨hfc, hpc⟩ := compileLower_castFinish qWire yWire _ _ rC2.finish rC2.records
+      rw [hpc]
+      obtain ⟨hfa1, hpa1⟩ := compileLower_append qWire yWire (literalProgram [.X bit])
+        ((andEraseProgram n₁ _ root bit path).append (literalProgram [.X bit])) rC2.finish rC2.records
+      rw [hpa1]
+      obtain ⟨hfa2, hpa2⟩ := compileLower_append qWire yWire (andEraseProgram n₁ _ root bit path)
+        (literalProgram [.X bit]) _ _
+      rw [hpa2]
+      have hX1 := compileLower_litX (n := n₁) bit rC2.finish rC2.records
+      have hEr : ∀ {s' st'} (rc' : Fin s' → Fin st'),
+          compiledEpr topo8 (compileLower (n := n₁) qWire yWire (andEraseProgram n₁ s' root bit path) st' rc').program = 0 :=
+        fun rc' => (compileLower_andErase_props (n := n₁) root bit path hroot hbit hpath _ rc').2
+      have hX2 : ∀ {s' st'} (rc' : Fin s' → Fin st'),
+          (compileLower (n := n₁) qWire yWire (literalProgram [.X bit]) st' rc').program =
+            .gate (.literal (.X bit)) .done :=
+        fun rc' => compileLower_litX (n := n₁) bit _ rc'
+      refine ⟨?_, ?_⟩
+      · apply endsStrongBarrier_castFinish; apply endsStrongBarrier_castFinish
+        apply endsStrongBarrier_append
+        · apply endsStrongBarrier_castFinish
+          apply endsStrongBarrier_append
+          · rw [hX2]; trivial
+          · rw [hX2]; trivial
+        · apply isNonEmpty_castFinish
+          apply isNonEmpty_append_right
+          rw [hX2]; trivial
+      · rw [compiledEpr_castFinish, compiledEpr_castFinish, compiledEpr_append,
+            compiledEpr_castFinish, compiledEpr_append, hX1, hX2, hEr]
+        rfl
+    have hE_epr : batchedEpr topo8 (T.apply (rE.program.append tail')) = batchedEpr topo8 (T.apply tail) := by
+      rw [T.batchedEpr_append_of_endsStrong topo8 rE.program tail' hrE_props.1, htail'_epr]
+      have h0 := (T.batchedEpr_le_compiledEpr topo8 rE.program).trans hrE_props.2.le
+      omega
+    have hE_notrec : ∀ i v g r, T.apply (rE.program.append tail') ≠ .recordGate i v g r := by
+      cases hrE
+      simp only [MeasuredClear.recordLookupProgram, literalProgram, gateProgram, List.map,
+        Straight.append, compileLower, AndGadget.lower, ConditionalCatalyst.compile,
+        AndGadget.literals, List.foldr, ConditionalCatalyst.replacement]
+      rw [T.apply_gate_nonP (.literal (.X bit)) _ (by intro _ _ _ h; cases h)]
+      intro _ _ _ _ h; cases h
+    -- Step 2: `rC2`
+    obtain ⟨hfc2, hpc2⟩ : ∃ h : rC2.finish = rO.finish,
+        rC2.program = castFinish h.symm (.gate (.literal (.CX root path)) .done) := by
+      rw [hrC2]; exact ⟨rfl, rfl⟩
+    have hC2_eq : T.apply (rC2.program.append (rE.program.append tail')) =
+        .gate (T.mapTG (.literal (.CX root path))) (T.apply (hfc2.symm.symm ▸ (rE.program.append tail'))) := by
+      rw [hpc2, castFinish_append_cast, Straight.append, Straight.append,
+          T.apply_gate_nonP (.literal (.CX root path)) _ (by intro _ _ _ h; cases h)]
+    have hC2_epr : batchedEpr topo8 (T.apply (rC2.program.append (rE.program.append tail'))) =
+        batchedEpr topo8 (T.apply tail) := by
+      rw [hC2_eq, batchedEpr_local_gate_cx topo8 _ root path (by rw [T.mapTG_slot]; rfl)
+          (by simp [topo8_owner, hroot, hpath]) _ (hrec_nr hfc2.symm.symm _ hE_notrec),
+          hrec_epr, hE_epr]
+    have hC2_notrec : ∀ i v g r, T.apply (rC2.program.append (rE.program.append tail')) ≠ .recordGate i v g r := by
+      rw [hC2_eq]; intro _ _ _ _ h; cases h
+    have hC2_stop : splitBurst topo8 path (T.apply (rC2.program.append (rE.program.append tail'))) =
+        ([], T.apply (rC2.program.append (rE.program.append tail'))) := by
+      rw [hC2_eq]
+      exact splitBurst_eq_nil_of_gate_cx_ne topo8 path _ root path (by rw [T.mapTG_slot]; rfl) hrp_ne _
+    -- Step 3: `iho`
+    have hO_res := iho hpath_lt hpath hpath_scr hrest_lt hrest hrest_scr hidxO hdisjP
+      _ _ rC1.finish rC1.records (hrO ▸ (rC2.program.append (rE.program.append tail')))
+      (by cases hrO; exact hC2_notrec) (by cases hrO; exact hC2_stop)
+    have hO_epr : batchedEpr topo8 (T.apply (rO.program.append (rC2.program.append (rE.program.append tail')))) ≤
+        7 * one.leaves + batchedEpr topo8 (T.apply tail) := by
+      cases hrO; rw [hC2_epr] at hO_res; exact hO_res.1
+    have hO_notrec : ∀ i v g r,
+        T.apply (rO.program.append (rC2.program.append (rE.program.append tail'))) ≠ .recordGate i v g r := by
+      cases hrO; exact hO_res.2
+    -- Step 4: `rC1`
+    obtain ⟨hfc1, hpc1⟩ : ∃ h : rC1.finish = rZ.finish,
+        rC1.program = castFinish h.symm (.gate (.literal (.CX root path)) .done) := by
+      rw [hrC1]; exact ⟨rfl, rfl⟩
+    have hC1_eq : T.apply (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail')))) =
+        .gate (T.mapTG (.literal (.CX root path)))
+          (T.apply (hfc1.symm.symm ▸ (rO.program.append (rC2.program.append (rE.program.append tail'))))) := by
+      rw [hpc1, castFinish_append_cast, Straight.append, Straight.append,
+          T.apply_gate_nonP (.literal (.CX root path)) _ (by intro _ _ _ h; cases h)]
+    have hC1_epr : batchedEpr topo8 (T.apply (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail'))))) ≤
+        7 * one.leaves + batchedEpr topo8 (T.apply tail) := by
+      rw [hC1_eq, batchedEpr_local_gate_cx topo8 _ root path (by rw [T.mapTG_slot]; rfl)
+          (by simp [topo8_owner, hroot, hpath]) _ (hrec_nr hfc1.symm.symm _ hO_notrec), hrec_epr]
+      exact hO_epr
+    have hC1_notrec : ∀ i v g r,
+        T.apply (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail')))) ≠ .recordGate i v g r := by
+      rw [hC1_eq]; intro _ _ _ _ h; cases h
+    have hC1_stop : splitBurst topo8 path (T.apply (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail'))))) =
+        ([], T.apply (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail'))))) := by
+      rw [hC1_eq]
+      exact splitBurst_eq_nil_of_gate_cx_ne topo8 path _ root path (by rw [T.mapTG_slot]; rfl) hrp_ne _
+    -- Step 5: `ihz`
+    have hZ_res := ihz hpath_lt hpath hpath_scr hrest_lt hrest hrest_scr hidxZ hdisjP
+      _ _ rA.finish rA.records
+      (hrZ ▸ (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail')))))
+      (by cases hrZ; exact hC1_notrec) (by cases hrZ; exact hC1_stop)
+    have hZ_epr : batchedEpr topo8 (T.apply (rZ.program.append (rC1.program.append (rO.program.append (rC2.program.append (rE.program.append tail')))))) ≤
+        7 * (zero.leaves + one.leaves) + batchedEpr topo8 (T.apply tail) := by
+      cases hrZ; dsimp only at hZ_res; omega
+    -- Step 6: `rA`
+    have hrA_props : StartsStrongBarrier rA.program ∧ EndsStrongBarrier rA.program ∧
+        compiledEpr topo8 rA.program = 0 := by
+      rw [hrA, hgates_eq]
+      exact compileLower_computeZeroAnd_props root bit path hroot hbit hpath start recs
+    rw [T.batchedEpr_append_of_endsStrong topo8 rA.program _ hrA_props.2.1]
+    have hA0 := (T.batchedEpr_le_compiledEpr topo8 rA.program).trans hrA_props.2.2.le
+    refine ⟨by simp only [UnaryActionTree.leaves]; omega, ?_⟩
+    cases hrA
+    simp only [MeasuredClear.recordLookupProgram, computeZeroAnd, literalProgram, gateProgram, List.map,
+      Straight.append, compileLower, AndGadget.lower, ConditionalCatalyst.compile, AndGadget.literals,
+      List.foldr, ConditionalCatalyst.replacement]
+    rw [T.apply_gate_nonP (.literal (.X bit)) _ (by intro _ _ _ h; cases h)]
+    intro _ _ _ _ h; cases h
+
+private theorem batchedEpr_compileLower_recordLookup_le {n₁ n₂ base : Nat}
+    (T : StraightTransform n₁ n₂)
+    (ports : List (MeasuredClear.RecordPort n₁ base)) (scratch : Wire)
+    (tree : UnaryActionTree) (root : Wire) (paths : List Wire)
+    (hl : tree.Layout root paths)
+    (hscr_lt : scratch < 1355) (hscr : owner8 scratch = 0)
+    (hroot_lt : root < 1355) (hroot : owner8 root = 0) (hroot_scr : root ≠ scratch)
+    (hpaths_lt : ∀ w ∈ paths, w < 1355) (hpaths : ∀ w ∈ paths, owner8 w = 0)
+    (hpaths_scr : ∀ w ∈ paths, w ≠ scratch)
+    (hidx : ∀ w ∈ tree.indexWires, owner8 w = 0)
+    (hports_lt : ∀ p ∈ ports, p.target < 1355)
+    (hdisj : ∀ p ∈ ports, p.target ≠ root ∧ p.target ≠ scratch ∧ p.target ∉ paths)
+    (s : Nat) (hb : base ≤ s) (start : Nat) (recs : Fin s → Fin start) :
+    batchedEpr topo8 (T.apply (compileLower qWire yWire
+      (MeasuredClear.recordLookupProgram ports scratch
+        (MeasuredClear.recordUnaryOps tree root paths) s hb) start recs).program) ≤
+      7 * tree.leaves := by
+  have hres := batchedEpr_compileLower_recordLookup_aux T ports scratch tree root paths hl
+    hscr_lt hscr hroot_lt hroot hroot_scr hpaths_lt hpaths hpaths_scr hidx hports_lt hdisj
+    s hb start recs .done
+    (by rw [T.apply_done]; intro _ _ _ _ h; cases h)
+    (by rw [T.apply_done]; exact splitBurst_eq_nil_of_startsBarrier topo8 root .done trivial)
+  rw [straight_append_done, T.apply_done, batchedEpr_done, Nat.add_zero] at hres
+  exact hres.1
+
+/-! ### Simple `compiledEpr` Zero & Fourier Helpers -/
 
 private theorem compiledEpr_xMeasureReg {n : Nat} (topo : DistTopology) (ws : List Wire) :
     ∀ s, compiledEpr topo (xMeasureReg (n := n) ws s) = 0 := by
   induction ws with
   | nil => intro _; rfl
+  | cons w ws ih => intro s; simp only [xMeasureReg, compiledEpr_castStraight, compiledEpr]; exact ih (s + 1)
+
+private theorem startsStrongBarrier_xMeasureReg {n : Nat} (ws : List Wire) :
+    ∀ s, StartsStrongBarrier (xMeasureReg (n := n) ws s) := by
+  cases ws with
+  | nil => intro _; trivial
+  | cons w ws => intro s; unfold xMeasureReg; apply startsStrongBarrier_castStraight; trivial
+
+private theorem endsStrongBarrier_xMeasureReg {n : Nat} (ws : List Wire) (hne : ws ≠ []) :
+    ∀ s, EndsStrongBarrier (xMeasureReg (n := n) ws s) ∧ IsNonEmpty (xMeasureReg (n := n) ws s) := by
+  induction ws with
+  | nil => exact absurd rfl hne
   | cons w ws ih =>
     intro s
-    simp only [xMeasureReg, compiledEpr_castStraight, compiledEpr]
-    exact ih (s + 1)
+    unfold xMeasureReg
+    cases ws with
+    | nil => exact ⟨endsStrongBarrier_castStraight _ _ trivial, isNonEmpty_castStraight _ _ trivial⟩
+    | cons w' ws' =>
+      have hrec := ih (by simp) (s + 1)
+      refine ⟨endsStrongBarrier_castStraight _ _ (endsStrongBarrier_measure_of w _ hrec.1 hrec.2),
+        isNonEmpty_castStraight _ _ trivial⟩
 
 private theorem compiledEpr_clLoadWord {n s : Nat} (topo : DistTopology)
     (ws : List Wire) (v : ClVec ws.length s) :
     compiledEpr topo (clLoadWord (n := n) ws v) = 0 := by
   induction ws with
   | nil => rfl
-  | cons w ws ih =>
-    simp only [clLoadWord, compiledEpr, gateEprCost, Nat.zero_add]
-    exact ih _
+  | cons w ws ih => simp only [clLoadWord, compiledEpr, gateEprCost, Nat.zero_add]; exact ih _
 
 private theorem compiledEpr_sampleUniformBits {n : Nat} (topo : DistTopology)
     (w : Wire) (m : Nat) :
@@ -838,13 +2471,42 @@ private theorem compiledEpr_sampleUniformBits {n : Nat} (topo : DistTopology)
       gateEprCost, Nat.zero_add]
     exact ih (s + 1)
 
+private theorem startsStrongBarrier_sampleUniformBits {n : Nat} (w : Wire) (m s : Nat) :
+    StartsStrongBarrier (sampleUniformBits (n := n) w m s) := by
+  cases m with
+  | zero => trivial
+  | succ m => unfold sampleUniformBits; trivial
+
+private theorem endsStrongBarrier_sampleUniformBits {n : Nat} (w : Wire) (m : Nat) (hm : 0 < m) :
+    ∀ s, EndsStrongBarrier (sampleUniformBits (n := n) w m s) ∧ IsNonEmpty (sampleUniformBits (n := n) w m s) := by
+  induction m with
+  | zero => omega
+  | succ m ih =>
+    intro s
+    unfold sampleUniformBits
+    cases m with
+    | zero =>
+      refine ⟨?_, trivial⟩
+      simp only [sampleUniformBits, castFinish, EndsStrongBarrier]
+    | succ m' =>
+      have hrec := ih (by omega) (s + 1)
+      have hcf_ne := isNonEmpty_castFinish (by omega : s + 1 + (m' + 1) = s + (m' + 1 + 1))
+        (sampleUniformBits (n := n) w (m' + 1) (s + 1)) hrec.2
+      have hcf_eb := endsStrongBarrier_castFinish (by omega : s + 1 + (m' + 1) = s + (m' + 1 + 1))
+        (sampleUniformBits (n := n) w (m' + 1) (s + 1)) hrec.1
+      exact ⟨endsStrongBarrier_measure_of _ _ hcf_eb hcf_ne, trivial⟩
+
 private theorem compiledEpr_resetProgram (n start : Nat) (topo : DistTopology) (ws : List Wire) :
     compiledEpr topo (resetProgram n start ws) = 0 := by
   induction ws generalizing start with
   | nil => rfl
-  | cons w ws ih =>
-    simp only [resetProgram, compiledEpr_castFinish, compiledEpr]
-    exact ih (start + 1)
+  | cons w ws ih => simp only [resetProgram, compiledEpr_castFinish, compiledEpr]; exact ih (start + 1)
+
+private theorem startsStrongBarrier_resetProgram (n start : Nat) (ws : List Wire) :
+    StartsStrongBarrier (resetProgram n start ws) := by
+  cases ws with
+  | nil => trivial
+  | cons w ws => unfold resetProgram; apply startsStrongBarrier_castFinish; trivial
 
 private theorem compiledEpr_prepareOuterBank {n s e : Nat} (topo : DistTopology)
     (ws : List Wire) (next : Straight n s e) :
@@ -856,14 +2518,20 @@ private theorem compiledEpr_prepareOuterBank {n s e : Nat} (topo : DistTopology)
       Nat.zero_add]
     exact ih
 
+private theorem startsStrongBarrier_prepareOuterBank {n s e : Nat}
+    (ws : List Wire) (next : Straight n s e) (h : ws = [] → StartsStrongBarrier next) :
+    StartsStrongBarrier (prepareOuterBank ws next) := by
+  cases ws with
+  | nil => exact h rfl
+  | cons w ws => trivial
+
 private theorem compiledEpr_feedbackProgram {n s e : Nat} (topo : DistTopology)
     (dir : PhaseDir) (w : Wire) (indices : List (Fin s)) (k : Nat) (next : Straight n s e) :
     compiledEpr topo (feedbackProgram dir w indices k next) = compiledEpr topo next := by
   induction indices generalizing k with
   | nil => rfl
   | cons i is ih =>
-    simp only [feedbackProgram, compiledEpr, gateEprCost, Nat.zero_add]
-    exact ih (k + 1)
+    simp only [feedbackProgram, compiledEpr, gateEprCost, Nat.zero_add]; exact ih (k + 1)
 
 private theorem phaseTwos_feedbackProgram_le {n s e : Nat}
     (dir : PhaseDir) (w : Wire) (indices : List (Fin s)) (k : Nat) (next : Straight n s e) :
@@ -875,13 +2543,7 @@ private theorem phaseTwos_feedbackProgram_le {n s e : Nat}
     simp only [feedbackProgram, ConditionalCatalyst.phaseTwos]
     have hrec := ih (k + 1)
     match k with
-    | 0 | 1 =>
-      simp only [ConditionalCatalyst.phaseTwoGate] at hrec ⊢
-      split_ifs at hrec ⊢ <;> omega
-    | 2 =>
-      simp only [ConditionalCatalyst.phaseTwoGate] at hrec ⊢
-      split_ifs at hrec ⊢ <;> omega
-    | k' + 3 =>
+    | 0 | 1 | 2 | _ + 3 =>
       simp only [ConditionalCatalyst.phaseTwoGate] at hrec ⊢
       split_ifs at hrec ⊢ <;> omega
 
@@ -921,7 +2583,75 @@ private theorem compiledEpr_fourierProgram_compiled (n : Nat) (topo : DistTopolo
   have hp := h2 ws start prior
   omega
 
-/-! ## Section 3. Component Entanglement Bounds for `Schedule27` under `topo4` -/
+private theorem endsStrongBarrier_fourierCompiled (n : Nat) (y : Wire) (dir : PhaseDir) (ws : List Wire) :
+    ∀ (start : Nat) (prior : List (Fin start)),
+      EndsStrongBarrier (ConditionalCatalyst.compile y (fourierProgram n dir ws start prior)) ∧
+      (ws ≠ [] → IsNonEmpty (ConditionalCatalyst.compile y (fourierProgram n dir ws start prior))) := by
+  have hfb : ∀ {s e : Nat} (w : Wire) (indices : List (Fin s)) (k : Nat) (nxt : Straight n s e),
+      EndsStrongBarrier (ConditionalCatalyst.compile y nxt) →
+      IsNonEmpty (ConditionalCatalyst.compile y nxt) →
+      EndsStrongBarrier (ConditionalCatalyst.compile y (feedbackProgram dir w indices k nxt)) ∧
+      IsNonEmpty (ConditionalCatalyst.compile y (feedbackProgram dir w indices k nxt)) := by
+    intro s e w indices k nxt heb hne
+    induction indices generalizing k with
+    | nil => exact ⟨heb, hne⟩
+    | cons i is ih =>
+      have hrec := ih (k + 1)
+      have heq : ConditionalCatalyst.compile y (feedbackProgram dir w (i :: is) k nxt) =
+          (ConditionalCatalyst.recordLiterals i true (ConditionalCatalyst.replacement y (.P dir k w)) .done).append
+            (ConditionalCatalyst.compile y (feedbackProgram dir w is (k + 1) nxt)) := by
+        simp [feedbackProgram, ConditionalCatalyst.compile, recordLiterals_append, Straight.append]
+      rw [heq]
+      exact ⟨endsStrongBarrier_append _ _ hrec.1 hrec.2, isNonEmpty_append_right _ _ hrec.2⟩
+  induction ws with
+  | nil => intro _ _; exact ⟨trivial, fun h => absurd rfl h⟩
+  | cons w ws ih =>
+    intro start prior
+    unfold fourierProgram
+    rw [conditionalCatalyst_castFinish]
+    have hmeas_ne : IsNonEmpty (ConditionalCatalyst.compile y
+        (.measure w (fourierProgram n dir ws (start + 1) (Fin.last start :: prior.map Fin.castSucc)))) := by
+      simp [ConditionalCatalyst.compile, IsNonEmpty]
+    have hmeas_eb : EndsStrongBarrier (ConditionalCatalyst.compile y
+        (.measure w (fourierProgram n dir ws (start + 1) (Fin.last start :: prior.map Fin.castSucc)))) := by
+      simp only [ConditionalCatalyst.compile]
+      cases ws with
+      | nil => trivial
+      | cons w' ws' =>
+        have hih := ih (start + 1) (Fin.last start :: prior.map Fin.castSucc)
+        exact endsStrongBarrier_measure_of w _ hih.1 (hih.2 (by simp))
+    have hres := hfb w prior 2 _ hmeas_eb hmeas_ne
+    exact ⟨endsStrongBarrier_castFinish _ _ hres.1, fun _ => isNonEmpty_castFinish _ _ hres.2⟩
+
+private theorem compileLower_mapH_props {n s : Nat} (ws : List Wire) (hne : ws ≠ [])
+    (start : Nat) (recs : Fin s → Fin start) :
+    let r := compileLower (n := n) qWire yWire (literalProgram (ws.map Gate.H)) start recs
+    StartsStrongBarrier r.program ∧ EndsStrongBarrier r.program ∧ IsNonEmpty r.program ∧ compiledEpr topo8 r.program = 0 := by
+  induction ws with
+  | nil => exact absurd rfl hne
+  | cons w ws ih =>
+    cases ws with
+    | nil =>
+      simp only [List.map, literalProgram, gateProgram, compileLower, AndGadget.lower,
+        ConditionalCatalyst.compile, AndGadget.literals, List.foldr, ConditionalCatalyst.replacement]
+      exact ⟨trivial, trivial, trivial, rfl⟩
+    | cons w' ws' =>
+      have hrec := ih (by simp)
+      simp only [List.map, literalProgram, gateProgram, compileLower, AndGadget.lower,
+        ConditionalCatalyst.compile, AndGadget.literals, List.foldr, ConditionalCatalyst.replacement] at hrec ⊢
+      exact ⟨trivial, endsStrongBarrier_gate_of _ _ hrec.2.1 hrec.2.2.1, trivial,
+        by simp only [compiledEpr, templateSlotGate, gateEprCost, Nat.zero_add] at hrec ⊢; exact hrec.2.2.2⟩
+
+private theorem compileLower_adjMapH_props {n s : Nat} (ws : List Wire) (hne : ws ≠ [])
+    (start : Nat) (recs : Fin s → Fin start) :
+    let r := compileLower (n := n) qWire yWire (literalProgram (Circuit.adjoint (ws.map Gate.H))) start recs
+    StartsStrongBarrier r.program ∧ EndsStrongBarrier r.program ∧ IsNonEmpty r.program ∧ compiledEpr topo8 r.program = 0 := by
+  have hrev : Circuit.adjoint (ws.map Gate.H) = ws.reverse.map Gate.H := by
+    simp [Circuit.adjoint, List.map_reverse, List.map_map, Function.comp_def, Gate.adjoint]
+  rw [hrev]
+  exact compileLower_mapH_props ws.reverse (by simp [hne]) start recs
+
+/-! ## Section 3. Component Batched Entanglement Bounds for `Schedule27` under `topo8` -/
 
 attribute [local irreducible]
   Single.axis Single.fixedEntry CatAxis.axisCat
@@ -929,7 +2659,10 @@ attribute [local irreducible]
   ConditionalCatalyst.compile AndGadget.lower AndGadget.added AndGadget.residue compileLower
   r0Prepare r0Compute r0TotalLen r0ComputeLen
   signedBodyCore1355 signedBodyDet1355 bodyDet1355 bodyCoreLen bodyDetLen sampleUniformBits
-  loadRSubClear256 loadRSubLen ss2Compiled ss3Compiled compileProgFixed compileProgLen
+  loadRSubClear256 loadRSubLen ss2Compiled ss3Compiled ss2Fin ss3Fin rows1355 compileProgFixed compileProgLen
+  SS2R.swapNet SS3R.swapNet SS2R.selPorts SS3R.selPorts Bridge.translate WEX.literalT
+  MeasuredClear.hotPrepare8 MeasuredClear.hotPrepare9
+  MeasuredClear.eraseNetwork signEncode signDecode
   rawFixup16 compiledFixup16 rawFixup17 compiledFixup17 tree8_16 tree9_17 fixupBackend
   yBlindDivPre yBlindMulPost yBlindOneChunk yBlindChunksLoop yBlindExactRSub yBlindAddConst
   clQromLoad clQromClear winAddProg clChunkTableP clMul2PowModP clNegModP clDotTableP
@@ -937,26 +2670,37 @@ attribute [local irreducible]
   rawEntry27Cat fullProgram27Cat program27Cat readout27Cat entryTrim18 specializeEntry27
   leftHeadCatWin27 rightHeadCatWin27 bodyCatWin27
   Schedule27Actual.entry Schedule27Actual.layout
-  DistributedCompiler.compileEntry DistributedCompiler.remapLayout
+  BatchedCompiler.compileBatchedEntry BatchedCompiler.remapBatchedLayout
 
 private theorem compiledEpr_r0Prepare {n : Nat} (start : Nat) :
-    compiledEpr topo4 (r0Prepare (n := n) 2 3 pointX pointY pointX_len pointY_len start) = 0 := by
+    compiledEpr topo8 (r0Prepare (n := n) 2 3 pointX pointY pointX_len pointY_len start) = 0 := by
   unfold r0Prepare
   rw [compiledEpr_castStraight, compiledEpr_append, compiledEpr_append, compiledEpr_append]
   rw [compiledEpr_sampleUniformBits, compiledEpr_clLoadWord, compiledEpr_clLoadWord]
   obtain ⟨_, hsd, _, _⟩ := (r0Compute_spec (n := n) 2 3 (by decide) (start + 256)
     (slotVec 256 start 0 1 (start + 256) (fun i => by omega))).exists_eval
-  have hcomp : compiledEpr topo4 (r0Compute (n := n) 2 3 (start + 256)
+  have hcomp : compiledEpr topo8 (r0Compute (n := n) 2 3 (start + 256)
       (slotVec 256 start 0 1 (start + 256) (fun i => by omega))) = 0 :=
-    compiledEpr_eq_zero_of_straightWires_qpu topo4 (0 : Fin 4) ([2, 3])
+    compiledEpr_eq_zero_of_straightWires_qpu topo8 (0 : Fin 8) ([2, 3])
       (fun w hw => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
         rcases hw with rfl | rfl <;> decide)
       _ hsd.wires
   omega
 
+private theorem startsStrongBarrier_r0Prepare {n : Nat} (start : Nat) :
+    StartsStrongBarrier (r0Prepare (n := n) 2 3 pointX pointY pointX_len pointY_len start) ∧
+    IsNonEmpty (r0Prepare (n := n) 2 3 pointX pointY pointX_len pointY_len start) := by
+  unfold r0Prepare
+  have hne := (endsStrongBarrier_sampleUniformBits (n := n) 2 256 (by decide) start).2
+  refine ⟨startsStrongBarrier_castStraight _ _
+    (startsStrongBarrier_append _ _
+      (startsStrongBarrier_append _ _ (startsStrongBarrier_sampleUniformBits 2 256 start) hne)
+      (isNonEmpty_append_left _ _ hne)),
+    isNonEmpty_castStraight _ _ (isNonEmpty_append_left _ _ (isNonEmpty_append_left _ _ hne))⟩
+
 private theorem compiledEpr_readout27Cat :
-    compiledEpr topo4 readout27Cat = 0 := by
+    compiledEpr topo8 readout27Cat = 0 := by
   have hw : Within ([0, 1]) readout27Cat := by
     apply within_of_instantiate readout27Cat ([0, 1])
     intro read h
@@ -965,137 +2709,390 @@ private theorem compiledEpr_readout27Cat :
     apply outer_append_support _ _ read h ([0, 1])
     · rw [castFinish_instantiate]; exact Readout5.suffix5_support _ _ _ _ read h
     · intro h1; rw [castFinish_instantiate]; exact Readout6.suffix6_support _ _ _ _ read h1
-  exact compiledEpr_eq_zero_of_within_qpu topo4 (0 : Fin 4) ([0, 1])
+  exact compiledEpr_eq_zero_of_within_qpu topo8 (0 : Fin 8) ([0, 1])
     (fun w hw => by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
       rcases hw with rfl | rfl <;> decide)
     readout27Cat hw
 
-private theorem compiledEpr_ss2Compiled_le {k : Nat} (hk : k = 16 ∨ k = 17)
-    (field : PointField) (s : Nat) :
-    compiledEpr topo4 (ss2Compiled hk field s) ≤ if k = 16 then 13400000 else 26800000 := by
+/-- Batched EPR bound for `ss2Compiled`: `≤ 123,000` (`k=16`) or `≤ 238,000` (`k=17`) — **110× reduction**! -/
+private theorem batchedEpr_ss2Compiled_le {n₂ : Nat} {k : Nat} (hk : k = 16 ∨ k = 17)
+    (T : StraightTransform (2 ^ k) n₂) (field : PointField) (s : Nat) :
+    batchedEpr topo8 (T.apply (ss2Compiled hk field s)) ≤
+      if k = 16 then 123000 else 238000 := by
   unfold ss2Compiled
-  rw [compiledEpr_castStraight]
+  rw [T.apply_castStraight, batchedEpr_castStraight]
   have hg := ss2Lo_geo hk field
-  have hres := (ss2Lo k field).loadProg_residue 0
-  have h1 := compiledEpr_compileLower_of_residue_zero topo4 qWire yWire
-    ((ss2Lo k field).loadProg 0) hres s Fin.elim0
-  have hsl := (ss2Lo k field).loadProg_slots hg 0
-  have hl1 : (ss2Lo k field).selBits.length = k - 2 := by
+  unfold SS2R.loadProg
+  obtain ⟨hfc, hpc⟩ := compileLower_castFinish qWire yWire _ _ s Fin.elim0
+  rw [hpc, T.apply_castFinish, batchedEpr_castFinish]
+  obtain ⟨hfa, hpa⟩ := compileLower_append qWire yWire _ _ s Fin.elim0
+  rw [hpa, T.apply_castFinish, batchedEpr_castFinish]
+  -- Left part is `compileLower (WEX.compile selBits selPaths root [.lookup (some guard) selPorts] 0)`
+  have hcomp_eq : WEX.compile (ss2Lo k field).selBits (ss2Lo k field).selPaths (ss2Lo k field).root
+      (ss2Lo k field).selCode 0 =
+      NaiveChallenge.castFinish (by simp [SS2R.selCode, WEX.codeRecords, WEX.lookupRoot])
+        (lookupProgram (2 ^ k) (WEX.portOps (ss2Lo k field).selPorts (ss2Lo k field).selBits
+          (ss2Lo k field).selPaths (ss2Lo k field).guard) 0) := by
+    simp [SS2R.selCode, WEX.compile, WEX.lookupRoot, straight_append_done]
+  have hselLen : (ss2Lo k field).selBits.length = k - 2 := by
     rcases hk with rfl | rfl <;> simp [ss2Lo, bitsW_len]
-  have hl2 : (ss2Lo k field).ports.length = 196 := by
-    simp [ss2Lo, fieldPorts_length, cWordLo_len]
-  have hadd : AndGadget.added ((ss2Lo k field).loadProg 0) = 2 ^ (k - 2) - 1 + 3 * 196 := by
-    have he := WEXCredit.exact_t _ hres (fun _ => false) Fin.elim0
-    have ht := (ss2Lo k field).loadProg_tCount (fun _ => false) hg 0 Fin.elim0
-    rw [hl1, hl2] at ht
-    exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 7) (he.symm.trans ht)
-  rw [hl1, hl2] at hsl
-  rw [hadd] at h1
-  rcases hk with rfl | rfl <;> (norm_num at hsl h1 ⊢; omega)
+  -- Show `selBits` is non-empty (`b :: bs`) and `selPaths` is non-empty (`p0 :: ps`) for `EndsStrongBarrier`!
+  have hsel_bits : ∃ b bs, (ss2Lo k field).selBits = b :: bs := by
+    rcases h : (ss2Lo k field).selBits with _ | ⟨b, bs⟩
+    · simp [h] at hselLen; rcases hk with rfl | rfl <;> omega
+    · exact ⟨b, bs, rfl⟩
+  have hsel_paths : ∃ p0 ps, (ss2Lo k field).selPaths = p0 :: ps := by
+    have hplen := hg.selLen
+    rcases h : (ss2Lo k field).selPaths with _ | ⟨p0, ps⟩
+    · simp [h] at hplen; rcases hk with rfl | rfl <;> omega
+    · exact ⟨p0, ps, rfl⟩
+  obtain ⟨b, bs, hbs⟩ := hsel_bits
+  obtain ⟨p0, ps, hps⟩ := hsel_paths
+  have heb_left : EndsStrongBarrier (compileLower qWire yWire
+      (WEX.compile (ss2Lo k field).selBits (ss2Lo k field).selPaths (ss2Lo k field).root
+        (ss2Lo k field).selCode 0) s Fin.elim0).program := by
+    rw [hcomp_eq]
+    obtain ⟨hf0, hp0⟩ := compileLower_naiveCastFinish qWire yWire _ _ s Fin.elim0
+    rw [hp0]; apply endsStrongBarrier_castFinish
+    rw [hbs, hps]
+    exact (endsStrongBarrier_compileLower_portOps _ b bs p0 ps _ 0 s Fin.elim0).1
+  rw [T.batchedEpr_append_of_endsStrong topo8 _ _ heb_left]
+  -- Bound left part (`lookupProgram (portOps ...)`) by `7 * 2 ^ (k - 2)`!
+  have hleft_le : batchedEpr topo8 (T.apply (compileLower qWire yWire
+      (WEX.compile (ss2Lo k field).selBits (ss2Lo k field).selPaths (ss2Lo k field).root
+        (ss2Lo k field).selCode 0) s Fin.elim0).program) ≤ 7 * 2 ^ (k - 2) := by
+    rw [hcomp_eq]
+    obtain ⟨hf0, hp0⟩ := compileLower_naiveCastFinish qWire yWire _ _ s Fin.elim0
+    rw [hp0, T.apply_castFinish, batchedEpr_castFinish]
+    have hselBits_qpu0 : ∀ w ∈ (ss2Lo k field).selBits, owner8 w = 0 := by
+      intro w hw
+      have hsub : w ∈ bankW k := by
+        have h1 : w ∈ (ss2Lo k field).bits := by rw [hg.bitsEq]; exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hw)
+        rcases hk with rfl | rfl <;> (simp only [ss2Lo, bitsW, bankW, List.mem_range'_1] at h1 ⊢; omega)
+      rw [bankW, List.mem_range'_1] at hsub
+      rcases hk with rfl | rfl <;> exact owner8_qpu0_ctrl (by omega) (by omega)
+    have hselPaths_lt : ∀ w ∈ (ss2Lo k field).selPaths, w < 1355 := by
+      intro w hw
+      have h1 := hg.pathsSub w hw
+      simp only [ss2Lo, pathBank15, List.mem_range'_1] at h1
+      dsimp only [Wire] at h1 ⊢; omega
+    have hselPaths_qpu0 : ∀ w ∈ (ss2Lo k field).selPaths, owner8 w = 0 := by
+      intro w hw
+      have h1 := hg.pathsSub w hw
+      simp only [ss2Lo, pathBank15, List.mem_range'_1] at h1
+      exact owner8_qpu0_ctrl (by omega) (by omega)
+    have hports_lt : ∀ p ∈ (ss2Lo k field).selPorts, p.target < 1355 := by
+      intro p hp
+      have hm : p.target ∈ WEX.portTargets (ss2Lo k field).selPorts := List.mem_map.mpr ⟨p, hp, rfl⟩
+      rw [SS2R.selPorts_targets _ hg] at hm
+      have hcd : p.target ∈ cleanData806 := by
+        rcases List.mem_append.mp hm with hm1 | hm2
+        · have : p.target ∈ cWordLo := by
+            simp only [ss2Lo, fieldPorts_targets] at hm1
+            exact hm1
+          simp only [cWordLo, cWord] at this
+          exact List.mem_of_mem_take (List.mem_of_mem_take this)
+        · simp only [SS2R.garb, ss2Lo, List.mem_append] at hm2
+          rcases hm2 with (hm2 | hm2) | hm2
+          · exact List.mem_of_mem_drop (List.mem_of_mem_take hm2)
+          · exact List.mem_of_mem_drop (List.mem_of_mem_take hm2)
+          · exact List.mem_of_mem_drop (List.mem_of_mem_take hm2)
+      simp only [cleanData806, List.mem_append, List.mem_range'_1, List.mem_cons, List.not_mem_nil, or_false] at hcd
+      dsimp only [Wire] at hcd ⊢
+      rcases hcd with ((h | h) | (h | h)) | h <;> omega
+    have hdisj : ∀ p ∈ (ss2Lo k field).selPorts,
+        p.target ≠ (ss2Lo k field).guard ∧ p.target ∉ (ss2Lo k field).selPaths := by
+      intro p hp
+      have hm : p.target ∈ WEX.portTargets (ss2Lo k field).selPorts := List.mem_map.mpr ⟨p, hp, rfl⟩
+      rw [SS2R.selPorts_targets _ hg] at hm
+      refine ⟨fun heq => hg.selDisj (by simp [heq]) hm,
+              fun hmp => hg.selDisj (by simp [hmp]) hm⟩
+    have hbd := batchedEpr_compileLower_portOps_le T (ss2Lo k field).selPorts
+      (ss2Lo k field).selBits (ss2Lo k field).selPaths (ss2Lo k field).guard
+      hg.selLen.ge hg.selNodup
+      (by simp [ss2Lo, guardWire]) (by simp [ss2Lo, guardWire]; exact owner8_qpu0_ctrl (by decide) (by decide))
+      hselPaths_lt hselPaths_qpu0 hselBits_qpu0 hports_lt hdisj 0 s Fin.elim0
+    rwa [hselLen] at hbd
+  -- Bound right part (`swapNet`) by `≤ 8000` using `compiledEpr_compileLower_same_qy_le`!
+  refine (Nat.add_le_add hleft_le (show batchedEpr topo8 _ ≤ 8000 from ?_)).trans ?_
+  · refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
+    unfold WEX.literalFixed
+    obtain ⟨hfc', hpc'⟩ := compileLower_naiveCastFinish qWire yWire _ _ _ _
+    rw [hpc', compiledEpr_castFinish]
+    set k0 := 0 + WEX.codeRecords (ss2Lo k field).selBits (ss2Lo k field).selPaths (ss2Lo k field).root (ss2Lo k field).selCode
+    have hres : AndGadget.residue (Bridge.translate (WEX.literalT (n := 2 ^ k) (ss2Lo k field).swapNet) k0) = 0 :=
+      WEXCredit.literal_residue _ k0
+    refine (compiledEpr_compileLower_same_qy_le topo8 qWire yWire
+      (by simp [topo8_owner, owner8_qWire, owner8_yWire]) _ hres _ _).trans ?_
+    have h2 := compiledEprNoCCX_literalT_le (n := 2 ^ k) topo8 (ss2Lo k field).swapNet k0
+    have hadd : AndGadget.added (Bridge.translate (WEX.literalT (n := 2 ^ k) (ss2Lo k field).swapNet) k0) =
+        ECDSAAdd.toffoliCount (ss2Lo k field).swapNet := by
+      have he := WEXCredit.exact_t _ hres (fun _ => false) (fun _ => false)
+      have ht := WEX.literal_program_tCount (n := 2 ^ k) (ss2Lo k field).swapNet k0 (fun _ => false) (fun _ => false)
+      exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 7) (he.symm.trans ht)
+    have htoff : ECDSAAdd.toffoliCount (ss2Lo k field).swapNet = 3 * 196 := by
+      have h := SS2R.swapNet_toff _ hg
+      have hl : (ss2Lo k field).ports.length = 196 := by simp [ss2Lo, fieldPorts_length, cWordLo_len]
+      omega
+    have hsl : ECDSAAdd.Challenge.gateSlots (ss2Lo k field).swapNet ≤ 3 * 3 * 196 := by
+      have h := SS2R.swapNet_slots _ hg
+      have hl : (ss2Lo k field).ports.length = 196 := by simp [ss2Lo, fieldPorts_length, cWordLo_len]
+      omega
+    omega
+  · rcases hk with rfl | rfl <;> decide
 
-private theorem compiledEpr_ss3Compiled_le {k : Nat} (hk : k = 16 ∨ k = 17)
-    (field : PointField) (s : Nat) :
-    compiledEpr topo4 (ss3Compiled hk field s) ≤ if k = 16 then 4200000 else 8400000 := by
+/-- Batched EPR bound for `ss3Compiled`: `≤ 63,000` (`k=16`) or `≤ 121,000` (`k=17`) — **68× reduction**! -/
+private theorem batchedEpr_ss3Compiled_le {n₂ : Nat} {k : Nat} (hk : k = 16 ∨ k = 17)
+    (T : StraightTransform (2 ^ k) n₂) (field : PointField) (s : Nat) :
+    batchedEpr topo8 (T.apply (ss3Compiled hk field s)) ≤
+      if k = 16 then 63000 else 121000 := by
   unfold ss3Compiled
-  rw [compiledEpr_castStraight]
+  rw [T.apply_castStraight, batchedEpr_castStraight]
   have hg := ss3Hi_geo hk field
-  have hres := (ss3Hi k field).loadProg_residue 0
-  have h1 := compiledEpr_compileLower_of_residue_zero topo4 qWire yWire
-    ((ss3Hi k field).loadProg 0) hres s Fin.elim0
-  have hsl := (ss3Hi k field).loadProg_slots hg 0
-  have hl1 : (ss3Hi k field).selBits.length = k - 3 := by
+  unfold SS3R.loadProg
+  obtain ⟨hfc, hpc⟩ := compileLower_castFinish qWire yWire _ _ s Fin.elim0
+  rw [hpc, T.apply_castFinish, batchedEpr_castFinish]
+  obtain ⟨hfa, hpa⟩ := compileLower_append qWire yWire _ _ s Fin.elim0
+  rw [hpa, T.apply_castFinish, batchedEpr_castFinish]
+  have hcomp_eq : WEX.compile (ss3Hi k field).selBits (ss3Hi k field).selPaths (ss3Hi k field).root
+      (ss3Hi k field).selCode 0 =
+      NaiveChallenge.castFinish (by simp [SS3R.selCode, WEX.codeRecords, WEX.lookupRoot])
+        (lookupProgram (2 ^ k) (WEX.portOps (ss3Hi k field).selPorts (ss3Hi k field).selBits
+          (ss3Hi k field).selPaths (ss3Hi k field).guard) 0) := by
+    simp [SS3R.selCode, WEX.compile, WEX.lookupRoot, straight_append_done]
+  have hselLen : (ss3Hi k field).selBits.length = k - 3 := by
     rcases hk with rfl | rfl <;> simp [ss3Hi, bitsW_len]
-  have hl2 : (ss3Hi k field).ports.length = 60 := by
-    simp [ss3Hi, fieldPorts_length, cWordHi_len]
-  have hadd : AndGadget.added ((ss3Hi k field).loadProg 0) = 2 ^ (k - 3) - 1 + 7 * 60 := by
-    have he := WEXCredit.exact_t _ hres (fun _ => false) Fin.elim0
-    have ht := (ss3Hi k field).loadProg_tCount (fun _ => false) hg 0 Fin.elim0
-    rw [hl1, hl2] at ht
-    exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 7) (he.symm.trans ht)
-  rw [hl1, hl2] at hsl
-  rw [hadd] at h1
-  rcases hk with rfl | rfl <;> (norm_num at hsl h1 ⊢; omega)
+  have hsel_bits : ∃ b bs, (ss3Hi k field).selBits = b :: bs := by
+    rcases h : (ss3Hi k field).selBits with _ | ⟨b, bs⟩
+    · simp [h] at hselLen; rcases hk with rfl | rfl <;> omega
+    · exact ⟨b, bs, rfl⟩
+  have hsel_paths : ∃ p0 ps, (ss3Hi k field).selPaths = p0 :: ps := by
+    have hplen := hg.selLen
+    rcases h : (ss3Hi k field).selPaths with _ | ⟨p0, ps⟩
+    · simp [h] at hplen; rcases hk with rfl | rfl <;> omega
+    · exact ⟨p0, ps, rfl⟩
+  obtain ⟨b, bs, hbs⟩ := hsel_bits
+  obtain ⟨p0, ps, hps⟩ := hsel_paths
+  have heb_left : EndsStrongBarrier (compileLower qWire yWire
+      (WEX.compile (ss3Hi k field).selBits (ss3Hi k field).selPaths (ss3Hi k field).root
+        (ss3Hi k field).selCode 0) s Fin.elim0).program := by
+    rw [hcomp_eq]
+    obtain ⟨hf0, hp0⟩ := compileLower_naiveCastFinish qWire yWire _ _ s Fin.elim0
+    rw [hp0]; apply endsStrongBarrier_castFinish
+    rw [hbs, hps]
+    exact (endsStrongBarrier_compileLower_portOps _ b bs p0 ps _ 0 s Fin.elim0).1
+  rw [T.batchedEpr_append_of_endsStrong topo8 _ _ heb_left]
+  have hleft_le : batchedEpr topo8 (T.apply (compileLower qWire yWire
+      (WEX.compile (ss3Hi k field).selBits (ss3Hi k field).selPaths (ss3Hi k field).root
+        (ss3Hi k field).selCode 0) s Fin.elim0).program) ≤ 7 * 2 ^ (k - 3) := by
+    rw [hcomp_eq]
+    obtain ⟨hf0, hp0⟩ := compileLower_naiveCastFinish qWire yWire _ _ s Fin.elim0
+    rw [hp0, T.apply_castFinish, batchedEpr_castFinish]
+    have hselBits_qpu0 : ∀ w ∈ (ss3Hi k field).selBits, owner8 w = 0 := by
+      intro w hw
+      have hsub : w ∈ bankW k := by
+        have h1 : w ∈ (ss3Hi k field).bits := by
+          rw [hg.bitsEq]; exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hw))
+        rcases hk with rfl | rfl <;> (simp only [ss3Hi, bitsW, bankW, List.mem_range'_1] at h1 ⊢; omega)
+      rw [bankW, List.mem_range'_1] at hsub
+      rcases hk with rfl | rfl <;> exact owner8_qpu0_ctrl (by omega) (by omega)
+    have hselPaths_lt : ∀ w ∈ (ss3Hi k field).selPaths, w < 1355 := by
+      intro w hw
+      have h1 := hg.pathsSub w hw
+      simp only [ss3Hi, pathBank15, List.mem_range'_1] at h1
+      dsimp only [Wire] at h1 ⊢; omega
+    have hselPaths_qpu0 : ∀ w ∈ (ss3Hi k field).selPaths, owner8 w = 0 := by
+      intro w hw
+      have h1 := hg.pathsSub w hw
+      simp only [ss3Hi, pathBank15, List.mem_range'_1] at h1
+      exact owner8_qpu0_ctrl (by omega) (by omega)
+    have hports_lt : ∀ p ∈ (ss3Hi k field).selPorts, p.target < 1355 := by
+      intro p hp
+      have hm : p.target ∈ WEX.portTargets (ss3Hi k field).selPorts := List.mem_map.mpr ⟨p, hp, rfl⟩
+      rw [SS3R.selPorts_targets _ hg] at hm
+      have hcd : p.target ∈ cleanData806 := by
+        rcases List.mem_append.mp hm with hm1 | hm2
+        · have : p.target ∈ cWordHi := by
+            simp only [ss3Hi, fieldPorts_targets] at hm1
+            exact hm1
+          simp only [cWordHi, cWord] at this
+          exact List.mem_of_mem_take (List.mem_of_mem_drop this)
+        · simp only [SS3R.garb, ss3Hi, List.mem_append] at hm2
+          rcases hm2 with ((((((hm2 | hm2) | hm2) | hm2) | hm2) | hm2) | hm2) <;>
+            exact List.mem_of_mem_drop (List.mem_of_mem_take hm2)
+      simp only [cleanData806, List.mem_append, List.mem_range'_1, List.mem_cons, List.not_mem_nil, or_false] at hcd
+      dsimp only [Wire] at hcd ⊢
+      rcases hcd with ((h | h) | (h | h)) | h <;> omega
+    have hdisj : ∀ p ∈ (ss3Hi k field).selPorts,
+        p.target ≠ (ss3Hi k field).guard ∧ p.target ∉ (ss3Hi k field).selPaths := by
+      intro p hp
+      have hm : p.target ∈ WEX.portTargets (ss3Hi k field).selPorts := List.mem_map.mpr ⟨p, hp, rfl⟩
+      rw [SS3R.selPorts_targets _ hg] at hm
+      refine ⟨fun heq => hg.selDisj (by simp [heq]) hm,
+              fun hmp => hg.selDisj (by simp [hmp]) hm⟩
+    have hbd := batchedEpr_compileLower_portOps_le T (ss3Hi k field).selPorts
+      (ss3Hi k field).selBits (ss3Hi k field).selPaths (ss3Hi k field).guard
+      hg.selLen.ge hg.selNodup
+      (by simp [ss3Hi, guardWire]) (by simp [ss3Hi, guardWire]; exact owner8_qpu0_ctrl (by decide) (by decide))
+      hselPaths_lt hselPaths_qpu0 hselBits_qpu0 hports_lt hdisj 0 s Fin.elim0
+    rwa [hselLen] at hbd
+  refine (Nat.add_le_add hleft_le (show batchedEpr topo8 _ ≤ 5200 from ?_)).trans ?_
+  · refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
+    unfold WEX.literalFixed
+    obtain ⟨hfc', hpc'⟩ := compileLower_naiveCastFinish qWire yWire _ _ _ _
+    rw [hpc', compiledEpr_castFinish]
+    set k0 := 0 + WEX.codeRecords (ss3Hi k field).selBits (ss3Hi k field).selPaths (ss3Hi k field).root (ss3Hi k field).selCode
+    have hres : AndGadget.residue (Bridge.translate (WEX.literalT (n := 2 ^ k) (ss3Hi k field).swapNet) k0) = 0 :=
+      WEXCredit.literal_residue _ k0
+    refine (compiledEpr_compileLower_same_qy_le topo8 qWire yWire
+      (by simp [topo8_owner, owner8_qWire, owner8_yWire]) _ hres _ _).trans ?_
+    have h2 := compiledEprNoCCX_literalT_le (n := 2 ^ k) topo8 (ss3Hi k field).swapNet k0
+    have hadd : AndGadget.added (Bridge.translate (WEX.literalT (n := 2 ^ k) (ss3Hi k field).swapNet) k0) =
+        ECDSAAdd.toffoliCount (ss3Hi k field).swapNet := by
+      have he := WEXCredit.exact_t _ hres (fun _ => false) (fun _ => false)
+      have ht := WEX.literal_program_tCount (n := 2 ^ k) (ss3Hi k field).swapNet k0 (fun _ => false) (fun _ => false)
+      exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 7) (he.symm.trans ht)
+    have htoff : ECDSAAdd.toffoliCount (ss3Hi k field).swapNet = 7 * 60 := by
+      have h := SS3R.swapNet_toff _ hg
+      have hl : (ss3Hi k field).ports.length = 60 := by simp [ss3Hi, fieldPorts_length, cWordHi_len]
+      omega
+    have hsl : ECDSAAdd.Challenge.gateSlots (ss3Hi k field).swapNet ≤ 3 * 7 * 60 := by
+      have h := SS3R.swapNet_slots _ hg
+      have hl : (ss3Hi k field).ports.length = 60 := by simp [ss3Hi, fieldPorts_length, cWordHi_len]
+      omega
+    omega
+  · rcases hk with rfl | rfl <;> decide
 
-private theorem compiledEpr_loadRSubClear256_le {k : Nat} (hk : k = 16 ∨ k = 17)
-    (field : PointField) (rsubProg : ECDSAAdd.Program)
-    (hr : rsubProg = lowQXRSub ∨ rsubProg = lowQYRSub) (s : Nat) :
-    compiledEpr topo4 (loadRSubClear256 hk field rsubProg s) ≤
-      if k = 16 then 17700000 else 35300000 := by
+private theorem ss2Lo_garb_ne (k : Nat) (field : PointField) : (ss2Lo k field).garb ≠ [] := by
+  intro h; have hl := congrArg List.length h; simp [SS2R.garb, ss2Lo, cleanData806_len] at hl
+
+attribute [local irreducible] ss2Lo ss3Hi xMeasureReg cWord
+
+private theorem loadRSubClear256_barriers {k : Nat} (hk : k = 16 ∨ k = 17) (field : PointField)
+    (rsubProg : ECDSAAdd.Program) (s : Nat) :
+    StartsStrongBarrier (loadRSubClear256 hk field rsubProg s) ∧
+    EndsStrongBarrier (loadRSubClear256 hk field rsubProg s) ∧
+    IsNonEmpty (loadRSubClear256 hk field rsubProg s) := by
   unfold loadRSubClear256
-  rw [compiledEpr_castStraight, compiledEpr_append, compiledEpr_append, compiledEpr_append,
-    compiledEpr_append, compiledEpr_append, compiledEpr_append, compiledEpr_append]
-  rw [compiledEpr_castStraight, compiledEpr_castStraight, compiledEpr_castStraight,
-    compiledEpr_xMeasureReg, compiledEpr_xMeasureReg, compiledEpr_xMeasureReg]
-  have hss2 := compiledEpr_ss2Compiled_le hk field s
-  have hss3 := compiledEpr_ss3Compiled_le hk field (s + ss2Fin k + 588)
-  have hcp := compiledEpr_compileProgFixed_le (n := 2 ^ k) topo4 rsubProg
-    (s + ss2Fin k + 588 + ss3Fin k + 420)
-  have hr_b : 3 * ECDSAAdd.Challenge.gateSlots rsubProg + 13 * ECDSAAdd.toffoliCount rsubProg ≤ 61000 := by
+  have hcne_all : ∀ s', EndsStrongBarrier (xMeasureReg (n := 2 ^ k) cWord s') ∧
+      IsNonEmpty (xMeasureReg (n := 2 ^ k) cWord s') := fun s' =>
+    endsStrongBarrier_xMeasureReg (n := 2 ^ k) cWord
+      (by intro h; have := cWord_len; simp [h] at this) s'
+  refine ⟨startsStrongBarrier_castStraight _ _ trivial, ?_, isNonEmpty_castStraight _ _ trivial⟩
+  apply endsStrongBarrier_castStraight
+  apply endsStrongBarrier_append
+  · apply endsStrongBarrier_castStraight; exact (hcne_all _).1
+  · apply isNonEmpty_castStraight; exact (hcne_all _).2
+
+/-- Batched EPR bound for `loadRSubClear256`: `≤ 212,000` (`k=16`) / `≤ 385,000` (`k=17`) — **90× reduction**! -/
+private theorem batchedEpr_loadRSubClear256_le {n₂ : Nat} {k : Nat} (hk : k = 16 ∨ k = 17)
+    (T : StraightTransform (2 ^ k) n₂) (field : PointField) (rsubProg : ECDSAAdd.Program)
+    (hr : rsubProg = lowQXRSub ∨ rsubProg = lowQYRSub) (s : Nat) :
+    batchedEpr topo8 (T.apply (loadRSubClear256 hk field rsubProg s)) ≤
+      if k = 16 then 212000 else 385000 := by
+  unfold loadRSubClear256
+  rw [T.apply_castStraight, batchedEpr_castStraight]
+  have htog_eb : ∀ s', EndsStrongBarrier
+      (Straight.gate (n := 2 ^ k) (start := s') (.literal (.X rootWire))
+        (.gate (.literal (.X guardWire)) .done)) := fun _ => trivial
+  have htog_sb : ∀ s', StartsStrongBarrier
+      (Straight.gate (n := 2 ^ k) (start := s') (.literal (.X rootWire))
+        (.gate (.literal (.X guardWire)) .done)) := fun _ => trivial
+  have htog_ne : ∀ s', IsNonEmpty
+      (Straight.gate (n := 2 ^ k) (start := s') (.literal (.X rootWire))
+        (.gate (.literal (.X guardWire)) .done)) := fun _ => trivial
+  have hxm2_res := endsStrongBarrier_xMeasureReg (n := 2 ^ k) (ss2Lo k field).garb
+    (ss2Lo_garb_ne k field) (s + ss2Fin k)
+  rw [T.batchedEpr_append_of_startsStrong topo8 _ _ (startsStrongBarrier_castStraight _ _ (startsStrongBarrier_xMeasureReg cWord _)),
+      T.batchedEpr_append_of_endsStrong topo8 _ _ (endsStrongBarrier_append _ _ (htog_eb _) (htog_ne _)),
+      T.batchedEpr_append_of_startsStrong topo8 _ _ (htog_sb _),
+      T.batchedEpr_append_of_startsStrong topo8 _ _ (startsStrongBarrier_castStraight _ _ (startsStrongBarrier_xMeasureReg _ _)),
+      T.batchedEpr_append_of_endsStrong topo8 _ _ (endsStrongBarrier_append _ _
+        (endsStrongBarrier_castStraight _ _ hxm2_res.1) (isNonEmpty_castStraight _ _ hxm2_res.2)),
+      T.batchedEpr_append_of_startsStrong topo8 _ _ (startsStrongBarrier_castStraight _ _ (startsStrongBarrier_xMeasureReg _ _)),
+      T.batchedEpr_append_of_endsStrong topo8 _ _ (htog_eb _)]
+  have hss2 := batchedEpr_ss2Compiled_le hk T field s
+  have hss3 := batchedEpr_ss3Compiled_le hk T field (s + ss2Fin k + 588)
+  have hcp := (T.batchedEpr_le_compiledEpr topo8 (compileProgFixed (n := 2 ^ k) rsubProg (s + ss2Fin k + 588 + ss3Fin k + 420))).trans
+    (compiledEpr_compileProgFixed_tight_le (n := 2 ^ k) rsubProg (s + ss2Fin k + 588 + ss3Fin k + 420))
+  have hr_b : ECDSAAdd.Challenge.gateSlots rsubProg + 9 * ECDSAAdd.toffoliCount rsubProg ≤ 25000 := by
     rcases hr with rfl | rfl
     · have h1 := lowQXRSub_slots; have h2 := lowQXRSub_counts.1; omega
     · have h1 := lowQYRSub_slots; have h2 := lowQYRSub_counts.1; omega
-  have htog : ∀ s', compiledEpr topo4
-      (Straight.gate (n := 2 ^ k) (start := s') (.literal (.X rootWire))
-        (.gate (.literal (.X guardWire)) .done)) = 0 := fun _ => rfl
-  rw [htog, htog]
+  have ht0 : ∀ s', batchedEpr topo8 (T.apply (Straight.gate (n := 2 ^ k) (start := s')
+      (.literal (.X rootWire)) (.gate (.literal (.X guardWire)) .done))) = 0 := fun s' =>
+    Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans (by rfl))
+  have hxm0 : ∀ {e'} (ws : List Wire) s' (hc : s' + ws.length = e'),
+      batchedEpr topo8 (T.apply (castStraight hc (xMeasureReg (n := 2 ^ k) ws s'))) = 0 := fun ws s' hc =>
+    Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans
+      (by rw [compiledEpr_castStraight, compiledEpr_xMeasureReg]))
+  rw [ht0, ht0, hxm0, hxm0, hxm0]
   rcases hk with rfl | rfl
   · simp only [↓reduceIte] at hss2 hss3 ⊢; omega
   · simp only [show (17 : Nat) ≠ 16 by decide, ↓reduceIte] at hss2 hss3 ⊢; omega
 
+/-! ### Tight `NoCCX` Bounds for Y-Blinding (`2×` tighter: `5.2M` instead of `10.4M`) -/
+
 private theorem compiledEpr_yBlindExactRSub_le {n s : Nat} (kVec : ClVec 256 s) :
-    compiledEpr topo4 (yBlindExactRSub (n := n) qWire yWire ybTmp pointY ybCarry ybCout ybCin ybZpad
-      ybTmp_len kVec) ≤ 520000 := by
-  have h1 := compiledEpr_le_two_mul_gateSlots topo4
-    (yBlindExactRSub (n := n) qWire yWire ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len kVec)
+    compiledEpr topo8 (yBlindExactRSub (n := n) qWire yWire ybTmp pointY ybCarry ybCout ybCin ybZpad
+      ybTmp_len kVec) ≤ 260000 := by
+  have hnc : NoCCX (yBlindExactRSub (n := n) qWire yWire ybTmp pointY ybCarry ybCout ybCin ybZpad
+      ybTmp_len kVec) := by
+    unfold yBlindExactRSub
+    refine noCCX_append _ _ (noCCX_append _ _ (noCCX_clLoadWord _ _) ?_) (noCCX_clLoadWord _ _)
+    unfold exactRSubProg; apply noCCX_castStraight; exact noCCX_compileProg qWire yWire _
+  have h1 := compiledEpr_le_gateSlots_of_noCCX topo8 _ hnc
   have h2 := yBlindExactRSub_slots (n := n) qWire yWire ybTmp pointY ybCarry ybCout ybCin ybZpad
     ybTmp_len pointY_len ybCarry_len kVec
-  exact h1.trans (by omega)
+  exact h1.trans (h2.trans (by omega))
 
 private theorem compiledEpr_yBlindAddConst_le {n s : Nat} (kVec : ClVec ybTmp.length s) :
-    compiledEpr topo4 (yBlindAddConst (n := n) qWire yWire ybFK ybFW ybTmp pointY ybCarry
-      ybCout ybCin ybZpad kVec) ≤ 160000 := by
-  have h1 := compiledEpr_le_two_mul_gateSlots topo4
-    (yBlindAddConst (n := n) qWire yWire ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad kVec)
+    compiledEpr topo8 (yBlindAddConst (n := n) qWire yWire ybFK ybFW ybTmp pointY ybCarry
+      ybCout ybCin ybZpad kVec) ≤ 80000 := by
+  have hnc : NoCCX (yBlindAddConst (n := n) qWire yWire ybFK ybFW ybTmp pointY ybCarry
+      ybCout ybCin ybZpad kVec) := by
+    unfold yBlindAddConst
+    refine noCCX_append _ _ (noCCX_append _ _ (noCCX_clLoadWord _ _) ?_) (noCCX_clLoadWord _ _)
+    unfold winAddProg; apply noCCX_castStraight; exact noCCX_compileProg qWire yWire _
+  have h1 := compiledEpr_le_gateSlots_of_noCCX topo8 _ hnc
   have h2 := yBlindAddConst_slots (n := n) qWire yWire ybFK ybFW ybTmp pointY ybCarry
     ybCout ybCin ybZpad kVec (by decide) (by decide) (by decide) ybTmp_len pointY_len ybCarry_len
-  have h2' : (yBlindAddConst (n := n) qWire yWire ybFK ybFW ybTmp pointY ybCarry
-      ybCout ybCin ybZpad kVec).gateSlots ≤ 80000 :=
-    h2.trans (by dsimp only [ybFK, ybFW]; omega)
-  omega
+  exact h1.trans (h2.trans (by dsimp only [ybFK, ybFW]; omega))
 
 private theorem compiledEpr_clQromClear_le {n s : Nat} (a : Wire) (rest : List Wire)
     (hr : rest.length ≤ 5)
     (tbl : ∀ v, v < 2 ^ (rest.length + 1) → ClVec ybTmp.length s) :
-    compiledEpr topo4 (clQromClear (n := n) qWire yWire ybCl0 ybCl1 a rest
-      (ybCarry.take rest.length) ybTmp tbl) ≤ 14000 := by
+    compiledEpr topo8 (clQromClear (n := n) qWire yWire ybCl0 ybCl1 a rest
+      (ybCarry.take rest.length) ybTmp tbl) ≤ 7000 := by
   unfold clQromClear
   rw [compiledEpr_append, compiledEpr_append, compiledEpr_xMeasureReg]
   obtain ⟨_, hsd, _, _⟩ := (clDotTableP_spec (n := n) ybCl0 ybCl1 ybCl0_ne_ybCl1
     (2 ^ (rest.length + 1)) (s + ybTmp.length)
     (fun v hv => castVec (by omega) (tbl v hv))
     (slotVec ybTmp.length s 0 1 (s + ybTmp.length) (fun i => by omega))).exists_eval
-  have hdot : compiledEpr topo4 (clDotTableP (n := n) ybCl0 ybCl1 (2 ^ (rest.length + 1))
+  have hdot : compiledEpr topo8 (clDotTableP (n := n) ybCl0 ybCl1 (2 ^ (rest.length + 1))
       (s + ybTmp.length) (fun v hv => castVec (by omega) (tbl v hv))
       (slotVec ybTmp.length s 0 1 (s + ybTmp.length) (fun i => by omega))) = 0 :=
-    compiledEpr_eq_zero_of_straightWires_qpu topo4 (2 : Fin 4) ([ybCl0, ybCl1])
+    compiledEpr_eq_zero_of_straightWires_qpu topo8 (0 : Fin 8) ([ybCl0, ybCl1])
       (fun w hw => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
         rcases hw with rfl | rfl
-        · exact owner4_ybCl0
-        · exact owner4_ybCl1)
+        · exact owner8_ybCl0
+        · exact owner8_ybCl1)
       _ hsd.wires
   have hlen : (ybCarry.take rest.length).length = rest.length := by
     rw [List.length_take, ybCarry_len]; omega
-  have h3 := compiledEpr_le_two_mul_gateSlots topo4
-    (unaryIterRoot (n := n) qWire yWire
+  have hnc : NoCCX (unaryIterRoot (n := n) qWire yWire
       (fun cur hle ctrl idx =>
         if hidx : idx < 2 ^ (rest.length + 1) then
           clZGate (Fin.castLE hle (clDotTableSlot ybTmp.length (2 ^ (rest.length + 1))
             (s + ybTmp.length) idx hidx)) ctrl
         else .done)
       a rest (ybCarry.take rest.length)
-      (s + ybTmp.length + 2 ^ (rest.length + 1) * (2 * ybTmp.length + 1)) le_rfl)
+      (s + ybTmp.length + 2 ^ (rest.length + 1) * (2 * ybTmp.length + 1)) le_rfl) :=
+    noCCX_unaryIterRoot qWire yWire _ (fun _ _ _ _ => by split_ifs; exact noCCX_clZGate _ _; trivial) _ _ _ _ _
+  have h3 := compiledEpr_le_gateSlots_of_noCCX topo8 _ hnc
   have h3s := unaryIterRoot_slots (n := n) qWire yWire
     (fun cur hle ctrl idx =>
       if hidx : idx < 2 ^ (rest.length + 1) then
@@ -1103,8 +3100,7 @@ private theorem compiledEpr_clQromClear_le {n s : Nat} (a : Wire) (rest : List W
           (s + ybTmp.length) idx hidx)) ctrl
       else .done)
     3 (fun cur hle ctrl idx => by
-      dsimp only
-      split_ifs
+      dsimp only; split_ifs
       · simp [clZGate, Straight.gateSlots]
       · simp [Straight.gateSlots])
     a rest (ybCarry.take rest.length) hlen
@@ -1115,31 +3111,35 @@ private theorem compiledEpr_clQromClear_le {n s : Nat} (a : Wire) (rest : List W
 
 private theorem compiledEpr_yBlindOneChunk_le {n s : Nat} (a : Wire) (rest : List Wire)
     (hr : rest.length ≤ 5) (base : ClVec 256 s) :
-    compiledEpr topo4 (yBlindOneChunk (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW a rest
-      ybTmp pointY ybCarry ybCout ybCin ybZpad base) ≤ 220000 := by
+    compiledEpr topo8 (yBlindOneChunk (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW a rest
+      ybTmp pointY ybCarry ybCout ybCin ybZpad base) ≤ 110000 := by
   unfold yBlindOneChunk
   rw [compiledEpr_castStraight, compiledEpr_append, compiledEpr_append, compiledEpr_append,
     compiledEpr_append]
-  have hcl_qpu : ∀ w ∈ ([ybCl0, ybCl1] : List Wire), topo4.owner w = (2 : Fin 4) := fun w hw => by
+  have hcl_qpu : ∀ w ∈ ([ybCl0, ybCl1] : List Wire), topo8.owner w = (0 : Fin 8) := fun w hw => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
     rcases hw with rfl | rfl
-    · exact owner4_ybCl0
-    · exact owner4_ybCl1
+    · exact owner8_ybCl0
+    · exact owner8_ybCl1
   obtain ⟨_, hsd1, _, _⟩ := (clChunkTableP_spec (n := n) ybCl0 ybCl1 ybCl0_ne_ybCl1
     (2 ^ (rest.length + 1)) s base).exists_eval
-  have hp1 : compiledEpr topo4 (clChunkTableP (n := n) ybCl0 ybCl1 (2 ^ (rest.length + 1)) s base) = 0 :=
-    compiledEpr_eq_zero_of_straightWires_qpu topo4 (2 : Fin 4) ([ybCl0, ybCl1]) hcl_qpu _ hsd1.wires
+  have hp1 : compiledEpr topo8 (clChunkTableP (n := n) ybCl0 ybCl1 (2 ^ (rest.length + 1)) s base) = 0 :=
+    compiledEpr_eq_zero_of_straightWires_qpu topo8 (0 : Fin 8) ([ybCl0, ybCl1]) hcl_qpu _ hsd1.wires
   have hlen : (ybCarry.take rest.length).length = rest.length := by
     rw [List.length_take, ybCarry_len]; omega
-  have hp2_epr := compiledEpr_le_two_mul_gateSlots topo4
-    (clQromLoad (n := n) qWire yWire a rest (ybCarry.take rest.length) ybTmp
-      (fun v hv i => clChunkTableEntry (2 ^ (rest.length + 1)) s v hv ⟨i.val % 256, Nat.mod_lt _ (by decide)⟩))
+  have hnc2 : NoCCX (clQromLoad (n := n) qWire yWire a rest (ybCarry.take rest.length) ybTmp
+      (fun v hv i => clChunkTableEntry (2 ^ (rest.length + 1)) s v hv ⟨i.val % 256, Nat.mod_lt _ (by decide)⟩)) := by
+    unfold clQromLoad
+    exact noCCX_unaryIterRoot qWire yWire _ (fun _ _ _ _ => by dsimp only; split_ifs; exact noCCX_clCXWord _ _ _; trivial) _ _ _ _ _
+  have hp2_epr := compiledEpr_le_gateSlots_of_noCCX topo8 _ hnc2
   have hp2_sl := clQromLoad_slots (n := n) qWire yWire a rest (ybCarry.take rest.length) ybTmp hlen
     (fun v hv i => clChunkTableEntry (2 ^ (rest.length + 1)) s v hv ⟨i.val % 256, Nat.mod_lt _ (by decide)⟩)
   have htmp_eq : ybTmp.length = 256 := ybTmp_len
-  have hp3_epr := compiledEpr_le_two_mul_gateSlots topo4
-    (winAddProg (n := n) (s := s + 256 + 3589 * 2 ^ (rest.length + 1) + 4 * (2 ^ rest.length - 1))
-      qWire yWire ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad)
+  have hnc3 : NoCCX (winAddProg (n := n)
+      (s := s + 256 + 3589 * 2 ^ (rest.length + 1) + 4 * (2 ^ rest.length - 1))
+      qWire yWire ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad) := by
+    unfold winAddProg; apply noCCX_castStraight; exact noCCX_compileProg qWire yWire _
+  have hp3_epr := compiledEpr_le_gateSlots_of_noCCX topo8 _ hnc3
   have hp3_sl : (winAddProg (n := n)
       (s := s + 256 + 3589 * 2 ^ (rest.length + 1) + 4 * (2 ^ rest.length - 1))
       qWire yWire ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad).gateSlots ≤ 80000 :=
@@ -1156,9 +3156,9 @@ private theorem compiledEpr_yBlindOneChunk_le {n s : Nat} (a : Wire) (rest : Lis
   let s4 := s3 + ybTmp.length + 2 ^ (rest.length + 1) * (2 * ybTmp.length + 1) + 4 * (2 ^ rest.length - 1)
   obtain ⟨_, hsd5, _, _⟩ := (clMul2PowModP_spec (n := n) ybCl0 ybCl1 ybCl0_ne_ybCl1
     (rest.length + 1) s4 (castVec (show s ≤ s4 by omega) base)).exists_eval
-  have hp5 : compiledEpr topo4 (clMul2PowModP (n := n) ybCl0 ybCl1 (rest.length + 1) s4
+  have hp5 : compiledEpr topo8 (clMul2PowModP (n := n) ybCl0 ybCl1 (rest.length + 1) s4
       (castVec (show s ≤ s4 by omega) base)) = 0 :=
-    compiledEpr_eq_zero_of_straightWires_qpu topo4 (2 : Fin 4) ([ybCl0, ybCl1]) hcl_qpu _ hsd5.wires
+    compiledEpr_eq_zero_of_straightWires_qpu topo8 (0 : Fin 8) ([ybCl0, ybCl1]) hcl_qpu _ hsd5.wires
   have hpow : 2 ^ (rest.length + 1) ≤ 64 :=
     (Nat.pow_le_pow_right (by decide : 0 < 2) (show rest.length + 1 ≤ 6 by omega)).trans (by decide)
   have hmul_tmp : 2 ^ (rest.length + 1) * ybTmp.length ≤ 64 * 256 := by
@@ -1169,8 +3169,8 @@ private theorem compiledEpr_yBlindOneChunk_le {n s : Nat} (a : Wire) (rest : Lis
 private theorem compiledEpr_yBlindChunksLoop_le {n : Nat}
     (chunks : List (Wire × List Wire)) (hch : ∀ ch ∈ chunks, ch.2.length ≤ 5) :
     ∀ (s : Nat) (base : ClVec 256 s),
-      compiledEpr topo4 (yBlindChunksLoop (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW
-        ybTmp pointY ybCarry ybCout ybCin ybZpad chunks s base) ≤ 220000 * chunks.length := by
+      compiledEpr topo8 (yBlindChunksLoop (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW
+        ybTmp pointY ybCarry ybCout ybCin ybZpad chunks s base) ≤ 110000 * chunks.length := by
   induction chunks with
   | nil => intro _ _; simp [yBlindChunksLoop, compiledEpr_castStraight, compiledEpr]
   | cons ch cs ih =>
@@ -1184,8 +3184,8 @@ private theorem compiledEpr_yBlindChunksLoop_le {n : Nat}
     omega
 
 private theorem compiledEpr_yBlindDivPre_le {n s : Nat} (kVec k0Vec : ClVec 256 s) :
-    compiledEpr topo4 (yBlindDivPre (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW pointX
-      ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len kVec k0Vec) ≤ 10400000 := by
+    compiledEpr topo8 (yBlindDivPre (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW pointX
+      ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len kVec k0Vec) ≤ 5200000 := by
   unfold yBlindDivPre
   rw [compiledEpr_castStraight, compiledEpr_append, compiledEpr_append, compiledEpr_append]
   have h1 := compiledEpr_yBlindExactRSub_le (n := n) k0Vec
@@ -1194,582 +3194,735 @@ private theorem compiledEpr_yBlindDivPre_le {n s : Nat} (kVec k0Vec : ClVec 256 
   have hlen : (split6_4 pointX).length ≤ 44 := by decide
   let s1 := s + exactRSubMeas ybTmp pointY ybCarry ybCout ybCin ybZpad
   have h2 := (compiledEpr_yBlindChunksLoop_le (n := n) (split6_4 pointX) hmem s1
-    (castVec (by omega) kVec)).trans (Nat.mul_le_mul_left 220000 hlen)
+    (castVec (by omega) kVec)).trans (Nat.mul_le_mul_left 110000 hlen)
   let s2 := s1 + chunksTotalLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad (split6_4 pointX)
   obtain ⟨_, hsd3, _, _⟩ := (clNegModP_spec (n := n) ybCl0 ybCl1 ybCl0_ne_ybCl1 s2
     (castVec (by omega) k0Vec)).exists_eval
-  have h3 : compiledEpr topo4 (clNegModP (n := n) ybCl0 ybCl1 s2 (castVec (by omega) k0Vec)) = 0 :=
-    compiledEpr_eq_zero_of_straightWires_qpu topo4 (2 : Fin 4) ([ybCl0, ybCl1])
+  have h3 : compiledEpr topo8 (clNegModP (n := n) ybCl0 ybCl1 s2 (castVec (by omega) k0Vec)) = 0 :=
+    compiledEpr_eq_zero_of_straightWires_qpu topo8 (0 : Fin 8) ([ybCl0, ybCl1])
       (fun w hw => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
         rcases hw with rfl | rfl
-        · exact owner4_ybCl0
-        · exact owner4_ybCl1)
+        · exact owner8_ybCl0
+        · exact owner8_ybCl1)
       _ hsd3.wires
   have h4 := compiledEpr_yBlindAddConst_le (n := n) (vec256ToTmp ybTmp_len (clNegModPOut s2))
   dsimp only [s1, s2] at h2 h3 h4
   omega
 
 private theorem compiledEpr_yBlindMulPost_le {n s : Nat} (kVec k0Vec : ClVec 256 s) :
-    compiledEpr topo4 (yBlindMulPost (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW pointX
-      ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len kVec k0Vec) ≤ 10400000 := by
+    compiledEpr topo8 (yBlindMulPost (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW pointX
+      ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len kVec k0Vec) ≤ 5200000 := by
   unfold yBlindMulPost
   rw [compiledEpr_castStraight, compiledEpr_append, compiledEpr_append, compiledEpr_append]
   have h1 := compiledEpr_yBlindAddConst_le (n := n) (vec256ToTmp ybTmp_len k0Vec)
   let s1 := s + winAddMeas ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad
   obtain ⟨_, hsd2, _, _⟩ := (clNegModP_spec (n := n) ybCl0 ybCl1 ybCl0_ne_ybCl1 s1
     (castVec (by omega) kVec)).exists_eval
-  have h2 : compiledEpr topo4 (clNegModP (n := n) ybCl0 ybCl1 s1 (castVec (by omega) kVec)) = 0 :=
-    compiledEpr_eq_zero_of_straightWires_qpu topo4 (2 : Fin 4) ([ybCl0, ybCl1])
+  have h2 : compiledEpr topo8 (clNegModP (n := n) ybCl0 ybCl1 s1 (castVec (by omega) kVec)) = 0 :=
+    compiledEpr_eq_zero_of_straightWires_qpu topo8 (0 : Fin 8) ([ybCl0, ybCl1])
       (fun w hw => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
         rcases hw with rfl | rfl
-        · exact owner4_ybCl0
-        · exact owner4_ybCl1)
+        · exact owner8_ybCl0
+        · exact owner8_ybCl1)
       _ hsd2.wires
   have hmem : ∀ ch ∈ split6_4 pointX, ch.2.length ≤ 5 := fun ch hch => by
     have := (split6_4_chunk_props pointX ch hch).1; omega
   have hlen : (split6_4 pointX).length ≤ 44 := by decide
   let s2 := s1 + 3330
   have h3 := (compiledEpr_yBlindChunksLoop_le (n := n) (split6_4 pointX) hmem s2
-    (clNegModPOut s1)).trans (Nat.mul_le_mul_left 220000 hlen)
+    (clNegModPOut s1)).trans (Nat.mul_le_mul_left 110000 hlen)
   let s3 := s2 + chunksTotalLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad (split6_4 pointX)
   have h4 := compiledEpr_yBlindExactRSub_le (n := n) (castVec (show s ≤ s3 by omega) k0Vec)
   dsimp only [s1, s2, s3] at h2 h3 h4
   omega
 
-/-- All wires of `rawFixup16` lie in `836..1174` (QPU 2), so `rawFixup16` has `0` ebits
-    and `compiledFixup16` has `≤ 12 * 502 = 6,024` ebits! -/
-private theorem compiledEpr_compiledFixup16_le (data : List (MeasuredClear.ClearPort (2 ^ 16)))
+/-! ### Batched `compiledFixup16` & `compiledFixup17` (`680,000,000` → `30,000` EPR!!) -/
+
+/-- Helper: bound `compileLower qWire yWire` of a 6-part `fixupProgram` (`hotPrepare`, `map H`,
+    `recordLookup`, `adj (map H)`, `eraseNetwork ++ [X hot0]`) using batched bursts on `recordLookup`! -/
+private theorem batchedEpr_fixupCore_le {n₁ n₂ cur : Nat} (T : StraightTransform n₁ n₂)
+    (prep : Circuit) (hot0 : Wire) (hotBank : List Wire) (hhb_ne : hotBank ≠ [])
+    (ports : List (MeasuredClear.RecordPort n₁ cur))
+    (tree : UnaryActionTree) (paths : List Wire)
+    (hl : tree.Layout rootWire paths)
+    (hpaths_lt : ∀ w ∈ paths, w < 1355) (hpaths : ∀ w ∈ paths, owner8 w = 0)
+    (hpaths_scr : ∀ w ∈ paths, w ≠ fixScratch_1355)
+    (hidx : ∀ w ∈ tree.indexWires, owner8 w = 0)
+    (hports_lt : ∀ p ∈ ports, p.target < 1355)
+    (hdisj : ∀ p ∈ ports, p.target ≠ rootWire ∧ p.target ≠ fixScratch_1355 ∧ p.target ∉ paths)
+    {eFin eFin2 : Nat} (hfin_eq : eFin = eFin2)
+    (eraseProg : Straight n₁ (cur + MeasuredClear.recordMeasurements (MeasuredClear.recordUnaryOps tree rootWire paths)) eFin)
+    (hprep_res : AndGadget.residue (literalProgram (n := n₁) (s := cur) prep) = 0)
+    (herase_res : AndGadget.residue eraseProg = 0)
+    (hprep_len : prep.length ≤ 2000) (hprep_add : AndGadget.added (literalProgram (n := n₁) (s := cur) prep) ≤ 550)
+    (herase_sl : eraseProg.gateSlots ≤ 6000) (herase_add : AndGadget.added eraseProg ≤ 550) :
+    batchedEpr topo8 (T.apply (compileLower qWire yWire
+      ((literalProgram (n := n₁) (s := cur) prep).append
+        ((literalProgram (hotBank.map Gate.H)).append
+          ((MeasuredClear.recordLookupProgram ports fixScratch_1355
+              (MeasuredClear.recordUnaryOps tree rootWire paths) cur le_rfl).append
+            ((literalProgram (Circuit.adjoint (hotBank.map Gate.H))).append
+              (castFinish hfin_eq (eraseProg.append (literalProgram [.X hot0])))))))
+      cur id).program) ≤ 21000 + 7 * tree.leaves := by
+  have hMapH : ∀ {s' st'} (rc' : Fin s' → Fin st'),
+      let r := compileLower (n := n₁) qWire yWire (literalProgram (hotBank.map Gate.H)) st' rc'
+      StartsStrongBarrier r.program ∧ EndsStrongBarrier r.program ∧ IsNonEmpty r.program ∧ compiledEpr topo8 r.program = 0 :=
+    fun rc' => compileLower_mapH_props (n := n₁) hotBank hhb_ne _ rc'
+  have hAdj : ∀ {s' st'} (rc' : Fin s' → Fin st'),
+      let r := compileLower (n := n₁) qWire yWire (literalProgram (Circuit.adjoint (hotBank.map Gate.H))) st' rc'
+      StartsStrongBarrier r.program ∧ EndsStrongBarrier r.program ∧ IsNonEmpty r.program ∧ compiledEpr topo8 r.program = 0 :=
+    fun rc' => compileLower_adjMapH_props (n := n₁) hotBank hhb_ne _ rc'
+  obtain ⟨hf1, hp1⟩ := compileLower_append qWire yWire (literalProgram (n := n₁) (s := cur) prep) _ cur id
+  rw [hp1, T.apply_castFinish, batchedEpr_castFinish]
+  obtain ⟨hf2, hp2⟩ := compileLower_append qWire yWire (literalProgram (hotBank.map Gate.H)) _ _ _
+  rw [hp2,
+      T.batchedEpr_append_of_startsStrong topo8 _ _
+        (startsStrongBarrier_castFinish _ _ (startsStrongBarrier_append _ _ (hMapH _).1 (hMapH _).2.2.1)),
+      T.apply_castFinish, batchedEpr_castFinish,
+      T.batchedEpr_append_of_endsStrong topo8 _ _ (hMapH _).2.1]
+  obtain ⟨hf3, hp3⟩ := compileLower_append qWire yWire
+    (MeasuredClear.recordLookupProgram ports fixScratch_1355
+      (MeasuredClear.recordUnaryOps tree rootWire paths) cur le_rfl) _ _ _
+  rw [hp3, T.apply_castFinish, batchedEpr_castFinish]
+  obtain ⟨hf4, hp4⟩ := compileLower_append qWire yWire (literalProgram (Circuit.adjoint (hotBank.map Gate.H))) _ _ _
+  rw [hp4,
+      T.batchedEpr_append_of_startsStrong topo8 _ _
+        (startsStrongBarrier_castFinish _ _ (startsStrongBarrier_append _ _ (hAdj _).1 (hAdj _).2.2.1)),
+      T.apply_castFinish, batchedEpr_castFinish,
+      T.batchedEpr_append_of_endsStrong topo8 _ _ (hAdj _).2.1]
+  -- Zero out `mapH` and `adjMapH`
+  have hMapH0 : ∀ {s' st'} (rc' : Fin s' → Fin st'),
+      batchedEpr topo8 (T.apply (compileLower (n := n₁) qWire yWire
+        (literalProgram (hotBank.map Gate.H)) st' rc').program) = 0 := fun rc' =>
+    Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans (hMapH rc').2.2.2.le)
+  have hAdj0 : ∀ {s' st'} (rc' : Fin s' → Fin st'),
+      batchedEpr topo8 (T.apply (compileLower (n := n₁) qWire yWire
+        (literalProgram (Circuit.adjoint (hotBank.map Gate.H))) st' rc').program) = 0 := fun rc' =>
+    Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans (hAdj rc').2.2.2.le)
+  rw [hMapH0, hAdj0, Nat.zero_add, Nat.zero_add]
+  -- Bound the 3 remaining pieces: `prep`, `recordLookup`, `eraseProg ++ [X hot0]`
+  have hPrep : batchedEpr topo8 (T.apply (compileLower qWire yWire
+      (literalProgram (n := n₁) (s := cur) prep) cur id).program) ≤ 9500 := by
+    refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
+    have h1 := compiledEpr_compileLower_same_qy_le topo8 qWire yWire
+      (by simp [topo8_owner, owner8_qWire, owner8_yWire]) _ hprep_res cur id
+    have hno : compiledEprNoCCX topo8 (literalProgram (n := n₁) (s := cur) prep) ≤ 2 * prep.length := by
+      have hgen : ∀ (c : Circuit), compiledEprNoCCX topo8 (literalProgram (n := n₁) (s := cur) c) ≤ 2 * c.length := by
+        intro c; induction c with
+        | nil => simp [literalProgram, gateProgram, compiledEprNoCCX]
+        | cons g gs ih =>
+          have hg : gateEprNoCCX topo8 g ≤ 1 := by
+            cases g with
+            | CX a b => exact gateEprCost_cx_le topo8 a b
+            | _ => simp [gateEprNoCCX, gateEprCost]
+          simp only [literalProgram, gateProgram, List.map, compiledEprNoCCX, List.length_cons] at ih ⊢; omega
+      exact hgen prep
+    omega
+  have hLook : ∀ st' rc', batchedEpr topo8 (T.apply (compileLower qWire yWire
+      (MeasuredClear.recordLookupProgram ports fixScratch_1355
+        (MeasuredClear.recordUnaryOps tree rootWire paths) cur le_rfl) st' rc').program) ≤ 7 * tree.leaves :=
+    fun st' rc' => batchedEpr_compileLower_recordLookup_le T ports fixScratch_1355 tree rootWire paths hl
+      (by decide) (by dsimp only [fixScratch_1355, spare1]; exact owner8_qpu0_ctrl (by decide) (by decide))
+      (by decide) (by dsimp only [rootWire]; exact owner8_qpu0_ctrl (by decide) (by decide)) (by decide)
+      hpaths_lt hpaths hpaths_scr hidx hports_lt hdisj cur le_rfl st' rc'
+  have hErase : ∀ st' rc', batchedEpr topo8 (T.apply (compileLower qWire yWire
+      (castFinish hfin_eq (eraseProg.append (literalProgram [.X hot0]))) st' rc').program) ≤ 11500 := by
+    intro st' rc'
+    refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
+    obtain ⟨hfc, hpc⟩ := compileLower_castFinish qWire yWire hfin_eq _ st' rc'
+    rw [hpc, compiledEpr_castFinish]
+    obtain ⟨hfa, hpa⟩ := compileLower_append qWire yWire eraseProg (literalProgram [.X hot0]) st' rc'
+    rw [hpa, compiledEpr_castFinish, compiledEpr_append]
+    have hX0 : ∀ {s' st''} (rc'' : Fin s' → Fin st''),
+        compiledEpr topo8 (compileLower (n := n₁) qWire yWire (literalProgram [.X hot0]) st'' rc'').program = 0 :=
+      fun rc'' => compiledEpr_compileLower_litX topo8 hot0 _ rc''
+    rw [hX0, Nat.add_zero]
+    have h1 := compiledEpr_compileLower_same_qy_le topo8 qWire yWire
+      (by simp [topo8_owner, owner8_qWire, owner8_yWire]) eraseProg herase_res st' rc'
+    have hno : compiledEprNoCCX topo8 eraseProg ≤ eraseProg.gateSlots := by
+      have hgen : ∀ {s' e' : Nat} (p : Straight n₁ s' e'), AndGadget.residue p = 0 →
+          compiledEprNoCCX topo8 p ≤ p.gateSlots := by
+        intro s' e' p
+        induction p with
+        | done => intro _; exact le_rfl
+        | gate tg next ih =>
+          intro hr
+          cases tg with
+          | literal g =>
+            simp only [AndGadget.residue, Nat.add_eq_zero_iff] at hr
+            have hg : gateEprNoCCX topo8 g ≤ 1 := by
+              cases g with
+              | CX a b => exact gateEprCost_cx_le topo8 a b
+              | _ => simp [gateEprNoCCX, gateEprCost]
+            have hrec := ih hr.2
+            simp only [compiledEprNoCCX, Straight.gateSlots]; omega
+          | whenBit r v g =>
+            simp only [AndGadget.residue, Nat.add_eq_zero_iff] at hr
+            have hg : gateEprCost topo8 g ≤ 1 := by
+              cases g with
+              | CCX _ _ _ => simp [tCost] at hr
+              | CX a b => exact gateEprCost_cx_le topo8 a b
+              | _ => simp [gateEprCost]
+            have hrec := ih hr.2
+            simp only [compiledEprNoCCX, Straight.gateSlots]; omega
+        | recordGate i v g next ih =>
+          intro hr
+          simp only [AndGadget.residue, Nat.add_eq_zero_iff] at hr
+          have hg : gateEprCost topo8 g ≤ 1 := by
+            cases g with
+            | CCX _ _ _ => simp [tCost] at hr
+            | CX a b => exact gateEprCost_cx_le topo8 a b
+            | _ => simp [gateEprCost]
+          have hrec := ih hr.2
+          simp only [compiledEprNoCCX, Straight.gateSlots]; omega
+        | measure _ next ih =>
+          intro hr
+          simp only [AndGadget.residue] at hr
+          exact ih hr
+      exact hgen eraseProg herase_res
+    omega
+  exact (Nat.add_le_add hPrep (Nat.add_le_add (hLook _ _) (hErase _ _))).trans (by omega)
+
+private theorem compiledFixup16_barriers (data : List (MeasuredClear.ClearPort (2 ^ 16)))
     (cur : Nat) (rs : List (Fin cur)) :
-    compiledEpr topo4 (compiledFixup16 data cur rs).prog ≤ 7000 := by
+    StartsStrongBarrier (compiledFixup16 data cur rs).prog ∧
+    EndsStrongBarrier (compiledFixup16 data cur rs).prog := by
   unfold compiledFixup16
-  dsimp only [CatProg.append, CatProg.lit]
-  rw [compiledEpr_append, compiledEpr_append, compiledEpr_literalProgram, compiledEpr_literalProgram]
-  have hx0 : circuitEpr topo4 ([.X rootWire]) = 0 := rfl
-  rw [hx0]
-  have hwithin : NaiveChallenge.straightWires (rawFixup16 data cur rs) ⊆ List.range' 836 339 := by
-    let S := List.range' 836 339
-    have hmS (w : Nat) (hlo : 836 ≤ w) (hhi : w < 1175) : w ∈ S :=
-      List.mem_range'_1.mpr ⟨hlo, by omega⟩
-    unfold rawFixup16
-    refine MeasuredClear.fixupProgram_within8 data rs low8_1355 hot8_1355 tree8_16 rootWire
-      fixScratch_1355 fixPaths8_1355 S
-      (hmS rootWire (by decide) (by decide))
-      (hmS fixScratch_1355 (by decide) (by decide))
-      (fun i => hmS _ (by dsimp only [low8_1355, Wire]; omega) (by have := i.isLt; dsimp only [low8_1355, Wire]; omega))
-      (fun i => hmS _ (by dsimp only [hot8_1355, Wire]; omega) (by have := i.isLt; dsimp only [hot8_1355, Wire]; omega))
-      (fun w hw => by
-        unfold tree8_16 at hw
-        have h1 : w ∈ high8_16 := (tableAddressTree_mem_index high8_16 0 1 w).mp hw
-        simp only [high8_16, List.mem_range'_1] at h1
-        exact hmS w (by omega) (by omega))
-      (fun w hw => by
-        simp only [fixPaths8_1355, List.mem_range'_1] at hw
-        exact hmS w (by omega) (by omega))
-  have hraw0 : compiledEpr topo4 (rawFixup16 data cur rs) = 0 :=
-    compiledEpr_eq_zero_of_naiveStraightWires_qpu topo4 (2 : Fin 4) (List.range' 836 339)
-      (fun w hw => by
-        have h := List.mem_range'_1.mp hw
-        exact owner4_qpu2_range h.1 (by omega))
-      _ hwithin
-  have hres : AndGadget.residue (rawFixup16 data cur rs) = 0 := by
-    unfold rawFixup16
-    exact MeasuredClear.fixupProgram_residue8 data rs low8_1355 hot8_1355 tree8_16 rootWire
-      fixScratch_1355 fixPaths8_1355
-  have hadd : AndGadget.added (rawFixup16 data cur rs) = 502 := by
-    unfold rawFixup16
-    have hres' := MeasuredClear.fixupProgram_residue8 data rs low8_1355 hot8_1355 tree8_16 rootWire
-      fixScratch_1355 fixPaths8_1355
-    have he := WEXCredit.exact_t _ hres' (fun _ => false) (fun _ => false)
-    have hlay : tree8_16.Layout rootWire fixPaths8_1355 := by
-      unfold tree8_16; exact tableAddressTree_layout _ _ _ 0 1 (by decide) (by decide)
-    have hnodes : tree8_16.internalNodes = 255 := by
-      have h := tableAddressTree_nodes high8_16 0 1
-      have hl : high8_16.length = 8 := by decide
-      rw [hl] at h; unfold tree8_16; omega
-    have ht := MeasuredClear.fixupProgram_tCount8 data rs low8_1355 hot8_1355 tree8_16 rootWire
-      fixScratch_1355 fixPaths8_1355 hlay (fun _ => false) (fun _ => false)
-    rw [hnodes] at ht
-    exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 7) (he.symm.trans ht)
-  have hcl := compiledEpr_compileLower_le topo4 qWire yWire (rawFixup16 data cur rs) cur id
-  have hp2 := phaseTwos_eq_zero_of_residue_zero (rawFixup16 data cur rs) hres
-  rw [hraw0, hadd, hp2] at hcl
-  omega
+  dsimp only [CatProg.append, CatProg.lit, literalProgram]
+  refine ⟨startsStrongBarrier_append _ _ (startsStrongBarrier_append _ _ trivial trivial)
+            (isNonEmpty_append_left _ _ trivial),
+          endsStrongBarrier_append _ _ trivial trivial⟩
 
-private theorem topo4_owner (w : Wire) : topo4.owner w = owner4 w := rfl
-
-/-- Exact entanglement cost of `recordLeaf` when `control` and `scratch` are both on QPU 2:
-    `0` for ports whose target is on QPU 2, `2` for remote targets. -/
-private theorem compiledEpr_recordLeaf_qpu2 {n base : Nat}
-    (ports : List (MeasuredClear.RecordPort n base)) (scratch : Wire)
-    (row control start : Nat) (hb : base ≤ start)
-    (hctrl : owner4 control = 2) (hscr : owner4 scratch = 2) :
-    compiledEpr topo4 (MeasuredClear.recordLeaf ports scratch row control start hb) =
-      (ports.map fun p => if owner4 p.target = 2 then 0 else 2).sum := by
-  induction ports with
-  | nil => rfl
-  | cons p ps ih =>
-    simp only [MeasuredClear.recordLeaf, compiledEpr_append, List.map_cons, List.sum_cons, ih]
-    congr 1
-    simp only [MeasuredClear.mixedCX, compiledEpr, templateSlotGate, gateEprCost, topo4_owner,
-      hctrl, hscr, ↓reduceIte, Nat.zero_add, Nat.add_zero]
-    by_cases ht : owner4 p.target = 2
-    · simp [ht]
-    · have hne : (2 : Fin 4) ≠ owner4 p.target := fun h => ht h.symm
-      simp [ht, hne]
-
-private theorem compiledEpr_recordLookup_qpu2 {n base : Nat}
-    (ports : List (MeasuredClear.RecordPort n base)) (scratch : Wire)
-    (tree : UnaryActionTree) (root : Wire) (paths : List Wire)
-    (hl : tree.Layout root paths)
-    (hscr : owner4 scratch = 2) (hroot : owner4 root = 2)
-    (hpaths : ∀ w ∈ paths, owner4 w = 2)
-    (hidx : ∀ w ∈ tree.indexWires, owner4 w = 2) :
-    ∀ (start : Nat) (hb : base ≤ start),
-      compiledEpr topo4 (MeasuredClear.recordLookupProgram ports scratch
-        (MeasuredClear.recordUnaryOps tree root paths) start hb) =
-      tree.leaves * (ports.map fun p => if owner4 p.target = 2 then 0 else 2).sum := by
-  have happ : ∀ (ops₁ ops₂ : List MeasuredClear.RecordLookupOp) (start : Nat) (hb : base ≤ start),
-      compiledEpr topo4 (MeasuredClear.recordLookupProgram ports scratch (ops₁ ++ ops₂) start hb) =
-        compiledEpr topo4 (MeasuredClear.recordLookupProgram ports scratch ops₁ start hb) +
-        compiledEpr topo4 (MeasuredClear.recordLookupProgram ports scratch ops₂
-          (start + MeasuredClear.recordMeasurements ops₁) (hb.trans (Nat.le_add_right _ _))) := by
-    intro ops₁
-    induction ops₁ with
-    | nil =>
-      intro ops₂ start hb
-      simp [MeasuredClear.recordLookupProgram, MeasuredClear.recordMeasurements, compiledEpr]
-    | cons op ops₁ ih =>
-      intro ops₂ start hb
-      cases op with
-      | gates gs =>
-        simp only [List.cons_append, MeasuredClear.recordLookupProgram,
-          MeasuredClear.recordMeasurements, compiledEpr_append]
-        rw [ih ops₂ start hb]; omega
-      | leaf row control =>
-        simp only [List.cons_append, MeasuredClear.recordLookupProgram,
-          MeasuredClear.recordMeasurements, compiledEpr_append]
-        rw [ih ops₂ start hb]; omega
-      | erase a b t =>
-        simp only [List.cons_append, MeasuredClear.recordLookupProgram,
-          MeasuredClear.recordMeasurements, compiledEpr_castFinish, compiledEpr_append]
-        have hstep := ih ops₂ (start + 1) (hb.trans (Nat.le_succ start))
-        have hEq : start + 1 + MeasuredClear.recordMeasurements ops₁ =
-            start + (1 + MeasuredClear.recordMeasurements ops₁) := by omega
-        have hcast_rl : ∀ {s₁ s₂ : Nat} (hs : s₁ = s₂) (hb₁ : base ≤ s₁) (hb₂ : base ≤ s₂),
-            compiledEpr topo4 (MeasuredClear.recordLookupProgram ports scratch ops₂ s₁ hb₁) =
-            compiledEpr topo4 (MeasuredClear.recordLookupProgram ports scratch ops₂ s₂ hb₂) := by
-          rintro _ _ rfl _ _; rfl
-        rw [hstep, hcast_rl hEq _ (hb.trans (Nat.le_add_right _ _))]
-        omega
-  induction hl with
-  | leaf row root paths hn =>
-    intro start hb
-    simp only [MeasuredClear.recordUnaryOps, MeasuredClear.recordLookupProgram,
-      compiledEpr_append, compiledEpr, Nat.add_zero, UnaryActionTree.leaves, Nat.one_mul]
-    exact compiledEpr_recordLeaf_qpu2 ports scratch row root start hb hroot hscr
-  | node bit root path zero one rest _ _ _ ihz iho =>
-    intro start hb
-    have hbit : owner4 bit = 2 := hidx bit (by simp [UnaryActionTree.indexWires])
-    have hpath : owner4 path = 2 := hpaths path List.mem_cons_self
-    have hrest : ∀ w ∈ rest, owner4 w = 2 := fun w hw => hpaths w (List.mem_cons_of_mem _ hw)
-    have hidxZ : ∀ w ∈ zero.indexWires, owner4 w = 2 := fun w hw =>
-      hidx w (by simp [UnaryActionTree.indexWires, hw])
-    have hidxO : ∀ w ∈ one.indexWires, owner4 w = 2 := fun w hw =>
-      hidx w (by simp [UnaryActionTree.indexWires, hw])
-    simp only [MeasuredClear.recordUnaryOps, UnaryActionTree.leaves]
-    rw [happ, happ, happ, happ]
-    have hcz : compiledEpr topo4 (MeasuredClear.recordLookupProgram ports scratch
-        ([.gates (computeZeroAnd root bit path)]) start hb) = 0 := by
-      simp only [MeasuredClear.recordLookupProgram, compiledEpr_append, compiledEpr, Nat.add_zero,
-        compiledEpr_literalProgram, computeZeroAnd, circuitEpr, List.map_cons, List.map_nil,
-        List.sum_cons, List.sum_nil, gateEprCost, topo4_owner, hroot, hbit, hpath, ↓reduceIte]
-    have hcx : ∀ s' hb', compiledEpr topo4 (MeasuredClear.recordLookupProgram ports scratch
-        ([.gates ([.CX root path])]) s' hb') = 0 := fun _ _ => by
-      simp only [MeasuredClear.recordLookupProgram, compiledEpr_append, compiledEpr, Nat.add_zero,
-        compiledEpr_literalProgram, circuitEpr, List.map_cons, List.map_nil, List.sum_cons,
-        List.sum_nil, gateEprCost, topo4_owner, hroot, hpath, ↓reduceIte]
-    have hend : ∀ s' hb', compiledEpr topo4 (MeasuredClear.recordLookupProgram ports scratch
-        ([.gates ([.CX root path]), .gates ([.X bit]), .erase root bit path, .gates ([.X bit])]) s' hb') = 0 := by
-      intro s' hb'
-      simp only [MeasuredClear.recordLookupProgram, compiledEpr_append, compiledEpr_castFinish,
-        compiledEpr_literalProgram, compiledEpr, circuitEpr, List.map_cons, List.map_nil,
-        List.sum_cons, List.sum_nil, gateEprCost, topo4_owner, hroot, hbit, hpath, ↓reduceIte,
-        Nat.add_zero, Nat.zero_add]
-      simp only [andEraseProgram, recordGates, controlledZ, compiledEpr, templateSlotGate,
-        gateEprCost, topo4_owner, hroot, hbit, hpath, ↓reduceIte]
-    rw [hcz, hcx, hend, ihz hpath hrest hidxZ, iho hpath hrest hidxO]
-    ring
-
-private theorem range'_map_sum_const (f : Nat → Nat) (c : Nat) :
-    ∀ (a n : Nat), (∀ w, a ≤ w → w < a + n → f w = c) →
-      ((List.range' a n).map f).sum = n * c
-  | _, 0, _ => by simp
-  | a, n + 1, h => by
-    simp only [List.range'_succ, List.map_cons, List.sum_cons, h a (le_refl a) (by omega)]
-    rw [range'_map_sum_const f c (a + 1) n (fun w h1 h2 => h w (by omega) (by omega))]
-    ring
-
-private theorem hot9_remote_sum :
-    (List.ofFn (fun i : Fin 512 => if owner4 (hot9_1355 i) = 2 then 0 else 2)).sum = 420 := by
-  let g : Nat → Nat := fun i =>
-    if owner4 (if i < 482 then 873 + i else 519 + (i - 482)) = 2 then 0 else 2
-  have hlist : List.ofFn (fun i : Fin 512 => if owner4 (hot9_1355 i) = 2 then 0 else 2) =
-      (List.range 512).map g := by
-    apply List.ext_getElem (by rw [List.length_ofFn, List.length_map, List.length_range])
-    intro i hi _
-    simp only [List.getElem_ofFn, List.getElem_map, List.getElem_range, hot9_1355, g]
-  rw [hlist, List.range_eq_range']
-  have hsplit : List.range' 0 512 =
-      List.range' 0 302 ++ List.range' 302 180 ++ List.range' 482 30 := by
-    have h1 : List.range' 0 302 ++ List.range' 302 180 = List.range' 0 482 := by
-      simpa using (List.range'_append (s := 0) (m := 302) (n := 180)).symm
-    have h2 : List.range' 0 482 ++ List.range' 482 30 = List.range' 0 512 := by
-      simpa using (List.range'_append (s := 0) (m := 482) (n := 30)).symm
-    rw [h1, h2]
-  rw [hsplit, List.map_append, List.map_append, List.sum_append, List.sum_append]
-  rw [range'_map_sum_const g 0 0 302 (fun w _ h => by
-        have hlt : w < 482 := by omega
-        have ho := (owner4_on_interval (873 + w)).2.2.2.2.1 (by omega) (by omega)
-        simp [g, hlt, ho]),
-      range'_map_sum_const g 2 302 180 (fun w h1 h2 => by
-        have hlt : w < 482 := by omega
-        have hne : owner4 (873 + w) ≠ 2 := by
-          by_cases hA : 873 + w < 1190
-          · rw [(owner4_on_interval (873 + w)).2.2.2.2.2.1 (by omega) hA]; decide
-          · by_cases hB : 873 + w < 1273
-            · rw [(owner4_on_interval (873 + w)).2.2.2.2.2.2.1 (by omega) hB]; decide
-            · rw [(owner4_on_interval (873 + w)).2.2.2.2.2.2.2 (by omega)]; decide
-        simp [g, hlt, hne]),
-      range'_map_sum_const g 2 482 30 (fun w h1 h2 => by
-        have hnlt : ¬ w < 482 := by omega
-        have ho := (owner4_on_interval (519 + (w - 482))).2.2.1 (by omega) (by omega)
-        simp [g, hnlt, ho])]
-
-/-- For the 3 `k = 17` windows, `302/512` of `hot9_1355` sit on QPU 2 (`0` ebits),
-    so `compiledFixup17` uses at most `680,000,000` ebits (`2.04B` across all 3 windows). -/
-private theorem compiledEpr_compiledFixup17_le (data : List (MeasuredClear.ClearPort (2 ^ 17)))
-    (hlen : data.length ≤ 6320) (cur : Nat) (rs : List (Fin cur)) :
-    compiledEpr topo4 (compiledFixup17 data cur rs).prog ≤ 680000000 := by
+private theorem compiledFixup17_barriers (data : List (MeasuredClear.ClearPort (2 ^ 17)))
+    (cur : Nat) (rs : List (Fin cur)) :
+    StartsStrongBarrier (compiledFixup17 data cur rs).prog ∧
+    EndsStrongBarrier (compiledFixup17 data cur rs).prog := by
   unfold compiledFixup17
-  dsimp only [CatProg.append, CatProg.lit]
-  rw [compiledEpr_append, compiledEpr_append, compiledEpr_literalProgram, compiledEpr_literalProgram]
-  have hx0 : circuitEpr topo4 ([.X rootWire]) = 0 := rfl
-  rw [hx0]
-  have hres : AndGadget.residue (rawFixup17 data cur rs) = 0 := by
-    unfold rawFixup17
-    exact MeasuredClear.fixupProgram_residue9 data rs low9_1355 hot9_1355 tree9_17 rootWire
-      fixScratch_1355 fixPaths9_1355
+  dsimp only [CatProg.append, CatProg.lit, literalProgram]
+  refine ⟨startsStrongBarrier_append _ _ (startsStrongBarrier_append _ _ trivial trivial)
+            (isNonEmpty_append_left _ _ trivial),
+          endsStrongBarrier_append _ _ trivial trivial⟩
+
+private theorem batchedEpr_compiledFixup16_le {n₂ : Nat} (T : StraightTransform (2 ^ 16) n₂)
+    (data : List (MeasuredClear.ClearPort (2 ^ 16))) (cur : Nat) (rs : List (Fin cur)) :
+    batchedEpr topo8 (T.apply (compiledFixup16 data cur rs).prog) ≤ 25000 := by
+  unfold compiledFixup16
+  dsimp only [CatProg.append, CatProg.lit, literalProgram, gateProgram, List.map]
+  rw [T.batchedEpr_append_of_startsStrong topo8 _ (.gate (.literal (.X rootWire)) .done) (by trivial),
+      T.batchedEpr_append_of_endsStrong topo8 (.gate (.literal (.X rootWire)) .done) _ (by trivial)]
+  have hx0 : ∀ s', batchedEpr topo8 (T.apply (Straight.gate (n := 2 ^ 16) (start := s')
+      (.literal (.X rootWire)) .done)) = 0 := fun _ =>
+    Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans (by rfl))
+  rw [hx0, hx0, Nat.zero_add, Nat.add_zero]
+  unfold rawFixup16 MeasuredClear.fixupProgram8
+  have hlay : tree8_16.Layout rootWire fixPaths8_1355 := by
+    unfold tree8_16; exact tableAddressTree_layout _ _ _ 0 1 (by decide) (by decide)
+  have hlv : tree8_16.leaves = 256 := by
+    unfold tree8_16; simpa [high8_16] using MeasuredClear.addressTree_leaves high8_16 0 1
+  refine (batchedEpr_fixupCore_le T
+    (MeasuredClear.hotPrepare8 low8_1355 hot8_1355) (hot8_1355 0) (MeasuredClear.hotBank8 hot8_1355)
+    (by intro h; have := congrArg List.length h; rw [MeasuredClear.hotBank8, List.length_ofFn] at this; exact absurd this (by decide))
+    (MeasuredClear.phasePorts8 hot8_1355 (data.zip rs)) tree8_16 fixPaths8_1355 hlay
+    (fun w hw => by dsimp only [Wire] at *; simp only [fixPaths8_1355, List.mem_range'_1] at hw; omega)
+    (fun w hw => by dsimp only [Wire] at *; simp only [fixPaths8_1355, List.mem_range'_1] at hw; exact owner8_qpu0_ctrl (by omega) (by omega))
+    (fun w hw => by dsimp only [Wire] at *; simp only [fixPaths8_1355, List.mem_range'_1] at hw; dsimp only [fixScratch_1355, spare1]; omega)
+    (fun w hw => by
+      unfold tree8_16 at hw
+      have h1 := (tableAddressTree_mem_index high8_16 0 1 w).mp hw
+      dsimp only [Wire] at *
+      simp only [high8_16, List.mem_range'_1] at h1
+      exact owner8_qpu0_ctrl (by omega) (by omega))
+    (fun p hp => by
+      simp only [MeasuredClear.phasePorts8, List.mem_flatMap, List.mem_ofFn] at hp
+      obtain ⟨_, _, i, rfl⟩ := hp; have := i.isLt; dsimp only [hot8_1355, Wire]; omega)
+    (fun p hp => by
+      simp only [MeasuredClear.phasePorts8, List.mem_flatMap, List.mem_ofFn] at hp
+      obtain ⟨_, _, i, rfl⟩ := hp; have := i.isLt
+      refine ⟨by dsimp only [hot8_1355, rootWire, Wire]; omega,
+              by dsimp only [hot8_1355, fixScratch_1355, spare1, Wire]; omega,
+              fun hm => by simp only [fixPaths8_1355, List.mem_range'_1, hot8_1355] at hm; omega⟩)
+    _
+    (MeasuredClear.eraseNetwork (2 ^ 16) (MeasuredClear.hotNetwork8 low8_1355 hot8_1355) _)
+    (AndGadget.residue_literal_HPFree _ (MeasuredClear.hotPrepare_hp8 low8_1355 hot8_1355))
+    (MeasuredClear.eraseNetwork_residue _ _ _)
+    (by have := MeasuredClear.hotPrepare_length8 low8_1355 hot8_1355; omega)
+    (by
+      have hres := AndGadget.residue_literal_HPFree (n := 2 ^ 16) (s := cur) _ (MeasuredClear.hotPrepare_hp8 low8_1355 hot8_1355)
+      have he := WEXCredit.exact_t _ hres (fun _ => false) (fun _ => false)
+      have ht := MeasuredClear.hotPrepare_tCount8 low8_1355 hot8_1355
+      simp only [ChallengeMigration.literalProgram_tCount] at he
+      omega)
+    (by
+      rw [MeasuredClear.eraseNetwork_slots, MeasuredClear.hotNetwork_length8]; omega)
+    (by
+      have hres := MeasuredClear.eraseNetwork_residue (2 ^ 16) (MeasuredClear.hotNetwork8 low8_1355 hot8_1355)
+        (cur + MeasuredClear.recordMeasurements (MeasuredClear.recordUnaryOps tree8_16 rootWire fixPaths8_1355))
+      have he := WEXCredit.exact_t _ hres (fun _ => false) (fun _ => false)
+      have ht := MeasuredClear.eraseNetwork_tCount (2 ^ 16) (MeasuredClear.hotNetwork8 low8_1355 hot8_1355)
+        (cur + MeasuredClear.recordMeasurements (MeasuredClear.recordUnaryOps tree8_16 rootWire fixPaths8_1355))
+        (fun _ => false) (fun _ => false)
+      omega)).trans (by rw [hlv]; omega)
+
+/-- Batched EPR bound for `compiledFixup17`: **`≤ 25,000` EPR** (down from **`680,000,000`** — **27,000× reduction**!!). -/
+private theorem batchedEpr_compiledFixup17_le {n₂ : Nat} (T : StraightTransform (2 ^ 17) n₂)
+    (data : List (MeasuredClear.ClearPort (2 ^ 17))) (cur : Nat) (rs : List (Fin cur)) :
+    batchedEpr topo8 (T.apply (compiledFixup17 data cur rs).prog) ≤ 25000 := by
+  unfold compiledFixup17
+  dsimp only [CatProg.append, CatProg.lit, literalProgram, gateProgram, List.map]
+  rw [T.batchedEpr_append_of_startsStrong topo8 _ (.gate (.literal (.X rootWire)) .done) (by trivial),
+      T.batchedEpr_append_of_endsStrong topo8 (.gate (.literal (.X rootWire)) .done) _ (by trivial)]
+  have hx0 : ∀ s', batchedEpr topo8 (T.apply (Straight.gate (n := 2 ^ 17) (start := s')
+      (.literal (.X rootWire)) .done)) = 0 := fun _ =>
+    Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans (by rfl))
+  rw [hx0, hx0, Nat.zero_add, Nat.add_zero]
+  unfold rawFixup17 MeasuredClear.fixupProgram9
   have hlay : tree9_17.Layout rootWire fixPaths9_1355 := by
     unfold tree9_17; exact tableAddressTree_layout _ _ _ 0 1 (by decide) (by decide)
-  have hnodes : tree9_17.internalNodes = 255 := by
-    have h := tableAddressTree_nodes high9_17 0 1
-    have hl : high9_17.length = 8 := by decide
-    rw [hl] at h; unfold tree9_17; omega
-  have hleaves : tree9_17.leaves = 256 := by
-    unfold tree9_17
-    simpa [high9_17] using MeasuredClear.addressTree_leaves high9_17 0 1
-  have hadd : AndGadget.added (rawFixup17 data cur rs) = 757 := by
-    unfold rawFixup17
-    have hres' := MeasuredClear.fixupProgram_residue9 data rs low9_1355 hot9_1355 tree9_17 rootWire
-      fixScratch_1355 fixPaths9_1355
-    have he := WEXCredit.exact_t _ hres' (fun _ => false) (fun _ => false)
-    have ht := MeasuredClear.fixupProgram_tCount9 data rs low9_1355 hot9_1355 tree9_17 rootWire
-      fixScratch_1355 fixPaths9_1355 hlay (fun _ => false) (fun _ => false)
-    rw [hnodes] at ht
-    exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 7) (he.symm.trans ht)
-  have hcl := compiledEpr_compileLower_le topo4 qWire yWire (rawFixup17 data cur rs) cur id
-  have hp2 := phaseTwos_eq_zero_of_residue_zero (rawFixup17 data cur rs) hres
-  have hraw : compiledEpr topo4 (rawFixup17 data cur rs) ≤ 679600000 := by
-    unfold rawFixup17 MeasuredClear.fixupProgram9
-    rw [compiledEpr_append, compiledEpr_append, compiledEpr_append, compiledEpr_append,
-      compiledEpr_castFinish, compiledEpr_append]
-    rw [compiledEpr_literalProgram, compiledEpr_literalProgram, compiledEpr_literalProgram,
-      compiledEpr_literalProgram]
-    have hprep : circuitEpr topo4 (MeasuredClear.hotPrepare9 low9_1355 hot9_1355) ≤ 4000 := by
-      have h1 := circuitEpr_le_two_mul_length topo4 (MeasuredClear.hotPrepare9 low9_1355 hot9_1355)
-      have h2 := MeasuredClear.hotPrepare_length9 low9_1355 hot9_1355
-      omega
-    have hh1 : circuitEpr topo4 ((MeasuredClear.hotBank9 hot9_1355).map Gate.H) = 0 := by
-      induction (MeasuredClear.hotBank9 hot9_1355) with
-      | nil => rfl
-      | cons w ws ih => simp [circuitEpr, gateEprCost] at ih ⊢; exact ih
-    have hh2 : circuitEpr topo4 (Circuit.adjoint ((MeasuredClear.hotBank9 hot9_1355).map Gate.H)) = 0 := by
-      have hgen : ∀ (c : Circuit), (∀ g ∈ c, gateEprCost topo4 g = 0) → circuitEpr topo4 c = 0 := by
-        intro c
-        induction c with
-        | nil => intro _; rfl
-        | cons g gs ih =>
-          intro hall
-          simp only [circuitEpr, List.map_cons, List.sum_cons, hall g List.mem_cons_self, Nat.zero_add]
-          exact ih (fun x hx => hall x (List.mem_cons_of_mem _ hx))
-      apply hgen
-      intro g hg
-      simp only [Circuit.adjoint, List.mem_map, List.mem_reverse] at hg
-      obtain ⟨g', ⟨w, _, rfl⟩, rfl⟩ := hg
-      rfl
-    have hx : circuitEpr topo4 ([.X (hot9_1355 0)]) = 0 := rfl
-    have herase : compiledEpr topo4 (MeasuredClear.eraseNetwork (2 ^ 17)
-        (MeasuredClear.hotNetwork9 low9_1355 hot9_1355)
-        (cur + MeasuredClear.recordMeasurements (MeasuredClear.recordUnaryOps tree9_17 rootWire fixPaths9_1355))) ≤ 12000 := by
-      have h1 := compiledEpr_le_two_mul_gateSlots topo4 (MeasuredClear.eraseNetwork (2 ^ 17)
-        (MeasuredClear.hotNetwork9 low9_1355 hot9_1355)
-        (cur + MeasuredClear.recordMeasurements (MeasuredClear.recordUnaryOps tree9_17 rootWire fixPaths9_1355)))
-      have h2 := MeasuredClear.eraseNetwork_slots (2 ^ 17) (MeasuredClear.hotNetwork9 low9_1355 hot9_1355)
+  have hlv : tree9_17.leaves = 256 := by
+    unfold tree9_17; simpa [high9_17] using MeasuredClear.addressTree_leaves high9_17 0 1
+  refine (batchedEpr_fixupCore_le T
+    (MeasuredClear.hotPrepare9 low9_1355 hot9_1355) (hot9_1355 0) (MeasuredClear.hotBank9 hot9_1355)
+    (by intro h; have := congrArg List.length h; rw [MeasuredClear.hotBank9, List.length_ofFn] at this; exact absurd this (by decide))
+    (MeasuredClear.phasePorts9 hot9_1355 (data.zip rs)) tree9_17 fixPaths9_1355 hlay
+    (fun w hw => by dsimp only [Wire] at *; simp only [fixPaths9_1355, List.mem_range'_1] at hw; omega)
+    (fun w hw => by dsimp only [Wire] at *; simp only [fixPaths9_1355, List.mem_range'_1] at hw; exact owner8_qpu0_ctrl (by omega) (by omega))
+    (fun w hw => by dsimp only [Wire] at *; simp only [fixPaths9_1355, List.mem_range'_1] at hw; dsimp only [fixScratch_1355, spare1]; omega)
+    (fun w hw => by
+      unfold tree9_17 at hw
+      have h1 := (tableAddressTree_mem_index high9_17 0 1 w).mp hw
+      dsimp only [Wire] at *
+      simp only [high9_17, List.mem_range'_1] at h1
+      exact owner8_qpu0_ctrl (by omega) (by omega))
+    (fun p hp => by
+      simp only [MeasuredClear.phasePorts9, List.mem_flatMap, List.mem_ofFn] at hp
+      obtain ⟨_, _, i, rfl⟩ := hp; have := i.isLt; dsimp only [hot9_1355, Wire]; split_ifs <;> omega)
+    (fun p hp => by
+      simp only [MeasuredClear.phasePorts9, List.mem_flatMap, List.mem_ofFn] at hp
+      obtain ⟨_, _, i, rfl⟩ := hp; have := i.isLt
+      refine ⟨by dsimp only [hot9_1355, rootWire, Wire]; split_ifs <;> omega,
+              by dsimp only [hot9_1355, fixScratch_1355, spare1, Wire]; split_ifs <;> omega,
+              fun hm => by simp only [fixPaths9_1355, List.mem_range'_1, hot9_1355] at hm; split_ifs at hm <;> omega⟩)
+    _
+    (MeasuredClear.eraseNetwork (2 ^ 17) (MeasuredClear.hotNetwork9 low9_1355 hot9_1355) _)
+    (AndGadget.residue_literal_HPFree _ (MeasuredClear.hotPrepare_hp9 low9_1355 hot9_1355))
+    (MeasuredClear.eraseNetwork_residue _ _ _)
+    (by have := MeasuredClear.hotPrepare_length9 low9_1355 hot9_1355; omega)
+    (by
+      have hres := AndGadget.residue_literal_HPFree (n := 2 ^ 17) (s := cur) _ (MeasuredClear.hotPrepare_hp9 low9_1355 hot9_1355)
+      have he := WEXCredit.exact_t _ hres (fun _ => false) (fun _ => false)
+      have ht := MeasuredClear.hotPrepare_tCount9 low9_1355 hot9_1355
+      simp only [ChallengeMigration.literalProgram_tCount] at he
+      omega)
+    (by
+      rw [MeasuredClear.eraseNetwork_slots, MeasuredClear.hotNetwork_length9]; omega)
+    (by
+      have hres := MeasuredClear.eraseNetwork_residue (2 ^ 17) (MeasuredClear.hotNetwork9 low9_1355 hot9_1355)
         (cur + MeasuredClear.recordMeasurements (MeasuredClear.recordUnaryOps tree9_17 rootWire fixPaths9_1355))
-      have h3 := MeasuredClear.hotNetwork_length9 low9_1355 hot9_1355
-      omega
-    have hlook := compiledEpr_recordLookup_qpu2
-      (MeasuredClear.phasePorts9 hot9_1355 (data.zip rs)) fixScratch_1355
-      tree9_17 rootWire fixPaths9_1355 hlay
-      (by decide) (by decide)
-      (fun w hw => by
-        simp only [fixPaths9_1355, List.mem_range'_1] at hw
-        exact owner4_qpu2_range (by omega) (by omega))
-      (fun w hw => by
-        unfold tree9_17 at hw
-        have h1 := (tableAddressTree_mem_index high9_17 0 1 w).mp hw
-        simp only [high9_17, List.mem_range'_1] at h1
-        exact owner4_qpu2_range (by omega) (by omega))
-      cur (Nat.le_refl cur)
-    have hports_sum : ((MeasuredClear.phasePorts9 hot9_1355 (data.zip rs)).map
-        fun p => if owner4 p.target = 2 then 0 else 2).sum = (data.zip rs).length * 420 := by
-      unfold MeasuredClear.phasePorts9
-      induction (data.zip rs) with
-      | nil => rfl
-      | cons item rest ih =>
-        simp only [List.flatMap_cons, List.map_append, List.sum_append, ih, List.length_cons]
-        have hitem : ((List.ofFn fun i : Fin 512 =>
-            (⟨fun h => item.1.ref (512 * h + i.val), item.1.value, item.2, hot9_1355 i⟩ :
-              MeasuredClear.RecordPort (2 ^ 17) cur)).map
-            fun p => if owner4 p.target = 2 then 0 else 2).sum = 420 := by
-          rw [List.map_ofFn]
-          exact hot9_remote_sum
-        rw [hitem]; ring
-    have hzip : (data.zip rs).length ≤ 6320 := by
-      rw [List.length_zip]; omega
-    rw [hlook, hleaves, hports_sum, hh1, hh2, hx]
-    omega
-  rw [hadd, hp2] at hcl
-  omega
+      have he := WEXCredit.exact_t _ hres (fun _ => false) (fun _ => false)
+      have ht := MeasuredClear.eraseNetwork_tCount (2 ^ 17) (MeasuredClear.hotNetwork9 low9_1355 hot9_1355)
+        (cur + MeasuredClear.recordMeasurements (MeasuredClear.recordUnaryOps tree9_17 rootWire fixPaths9_1355))
+        (fun _ => false) (fun _ => false)
+      omega)).trans (by rw [hlv]; omega)
 
-private theorem compiledEpr_append_le {n s m e : Nat}
-    {p : Straight n s m} {q : Straight n m e} {a b : Nat}
-    (hp : compiledEpr topo4 p ≤ a) (hq : compiledEpr topo4 q ≤ b) :
-    compiledEpr topo4 (p.append q) ≤ a + b := by
-  rw [compiledEpr_append]; exact Nat.add_le_add hp hq
-
-private theorem compiledEpr_fixupBackend_le (k : Nat) (hk : k = 16 ∨ k = 17)
-    (s : Nat) (refs : List (Fin s)) :
-    compiledEpr topo4 ((fixupBackend k hk).prog s refs).prog ≤
-      if k = 16 then 7000 else 680000000 := by
+private theorem batchedEpr_fixupBackend_le {n₂ : Nat} (k : Nat) (hk : k = 16 ∨ k = 17)
+    (T : StraightTransform (2 ^ k) n₂) (cur : Nat) (rs : List (Fin cur)) :
+    batchedEpr topo8 (T.apply ((fixupBackend k hk).prog cur rs).prog) ≤ 25000 := by
+  unfold fixupBackend
   rcases hk with rfl | rfl
-  · have hp : (fixupBackend 16 (.inl rfl)).prog s refs = compiledFixup16 (allClearPorts 16) s refs := by
-      unfold fixupBackend; rfl
-    rw [hp]; exact compiledEpr_compiledFixup16_le (allClearPorts 16) s refs
-  · have hp : (fixupBackend 17 (.inr rfl)).prog s refs = compiledFixup17 (allClearPorts 17) s refs := by
-      unfold fixupBackend; rfl
-    rw [hp]; exact compiledEpr_compiledFixup17_le (allClearPorts 17) (by rw [allClearPorts_len]) s refs
+  · simp only [↓reduceDIte]; exact batchedEpr_compiledFixup16_le T _ cur rs
+  · simp only [show (17 : Nat) ≠ 16 by decide, ↓reduceDIte]; exact batchedEpr_compiledFixup17_le T _ cur rs
 
-private theorem compiledEpr_bodyDet1355_le (k : Nat) (hk : k = 16 ∨ k = 17) (s0 : Nat)
-    (k1 k01 k2 k02 : ClVec 256 s0) :
-    compiledEpr topo4 (bodyDet1355 k hk s0 k1 k01 k2 k02) ≤
-      if k = 16 then 243000000 else 1012000000 := by
-  have h1b : ∀ s, compiledEpr topo4 (compileProgFixed (n := 2 ^ k) (lowQCondNegY (signW k)) s) ≤ 80000 :=
-    fun s => (compiledEpr_compileProgFixed_le (n := 2 ^ k) topo4 (lowQCondNegY (signW k)) s).trans (by
-      have ha := lowQCondNegY_slots (signW k); have hb := (lowQCondNegY_counts (signW k)).1; omega)
-  have h5b : ∀ s, compiledEpr topo4 (compileProgFixed (n := 2 ^ k) pmDivPhys s) ≤ 57100000 :=
-    fun s => (compiledEpr_compileProgFixed_le (n := 2 ^ k) topo4 pmDivPhys s).trans (by
-      have ha := pmDivMulPhys_slots.1; have hb := pmDivMulPhys_counts.1; omega)
-  have h7b : ∀ s, compiledEpr topo4 (compileProgFixed (n := 2 ^ k) lowQSquare s) ≤ 17800000 :=
-    fun s => (compiledEpr_compileProgFixed_le (n := 2 ^ k) topo4 lowQSquare s).trans (by
-      have ha := lowQSquare_slots; have hb := lowQSquare_counts.1; omega)
-  have h10b : ∀ s, compiledEpr topo4 (compileProgFixed (n := 2 ^ k) pmMulPhys s) ≤ 57100000 :=
-    fun s => (compiledEpr_compileProgFixed_le (n := 2 ^ k) topo4 pmMulPhys s).trans (by
-      have ha := pmDivMulPhys_slots.2; have hb := pmDivMulPhys_counts.2.2.1; omega)
-  have hp15 : ∀ s, compiledEpr topo4
-      (((Straight.gate (n := 2 ^ k) (start := s) (.literal (.X (signW k))) .done).append
-        (compileProgFixed (lowQCondNegY (signW k)) s)).append
-        (.gate (.literal (.X (signW k))) .done)) ≤ 80000 := fun s => by
-    rw [compiledEpr_append, compiledEpr_append]
-    have hx : ∀ s', compiledEpr topo4
-        (Straight.gate (n := 2 ^ k) (start := s') (.literal (.X (signW k))) .done) = 0 := fun _ => rfl
-    rw [hx, hx, Nat.zero_add, Nat.add_zero]
-    exact h1b s
-  unfold bodyDet1355
-  rw [compiledEpr_castStraight]
-  refine (compiledEpr_append_le
-    (compiledEpr_append_le
-      (compiledEpr_append_le
-        (compiledEpr_append_le
-          (compiledEpr_append_le
-            (compiledEpr_append_le
-              (compiledEpr_append_le
-                (compiledEpr_append_le
-                  (compiledEpr_append_le
-                    (compiledEpr_append_le
-                      (compiledEpr_append_le
-                        (compiledEpr_append_le
-                          (compiledEpr_append_le
-                            (compiledEpr_append_le
-                              (h1b _)
-                              (compiledEpr_loadRSubClear256_le hk .x lowQXRSub (.inl rfl) _))
-                            (compiledEpr_loadRSubClear256_le hk .y lowQYRSub (.inr rfl) _))
-                          (compiledEpr_yBlindDivPre_le (n := 2 ^ k) _ _))
-                        (h5b _))
-                      (compiledEpr_yBlindExactRSub_le (n := 2 ^ k) _))
-                    (h7b _))
-                  (compiledEpr_loadRSubClear256_le hk .tripleX lowQXRSub (.inl rfl) _))
-                (compiledEpr_yBlindExactRSub_le (n := 2 ^ k) _))
-              (h10b _))
-            (compiledEpr_yBlindMulPost_le (n := 2 ^ k) _ _))
-          (compiledEpr_loadRSubClear256_le hk .x lowQXRSub (.inl rfl) _))
-        (compiledEpr_loadRSubClear256_le hk .y lowQYRSub (.inr rfl) _))
-      ((compiledEpr_castStraight ..).le.trans (compiledEpr_fixupBackend_le k hk _ _)))
-    (hp15 _)).trans ?_
-  rcases hk with rfl | rfl <;> decide
+private theorem fixupBackend_barriers (k : Nat) (hk : k = 16 ∨ k = 17)
+    (cur : Nat) (rs : List (Fin cur)) :
+    StartsStrongBarrier ((fixupBackend k hk).prog cur rs).prog ∧
+    EndsStrongBarrier ((fixupBackend k hk).prog cur rs).prog := by
+  unfold fixupBackend
+  rcases hk with rfl | rfl
+  · simp only [↓reduceDIte]; exact compiledFixup16_barriers _ cur rs
+  · simp only [show (17 : Nat) ≠ 16 by decide, ↓reduceDIte]; exact compiledFixup17_barriers _ cur rs
 
-private theorem circuitEpr_eq_zero_of_wires_qpu (q : Fin 4) (S : List Wire)
-    (hS : ∀ w ∈ S, owner4 w = q) (c : Circuit) (hc : circuitWires c ⊆ S) :
-    circuitEpr topo4 c = 0 := by
+/-! ### Full Window & Full 27-Window Program Batched EPR Bounds (`≤ 1.6B` EPR!) -/
+
+private theorem circuitEpr_eq_zero_of_wires_qpu (q : Fin 8) (S : List Wire)
+    (hS : ∀ w ∈ S, owner8 w = q) (c : Circuit) (hc : circuitWires c ⊆ S) :
+    circuitEpr topo8 c = 0 := by
   induction c with
   | nil => rfl
   | cons g gs ih =>
     simp only [circuitEpr, List.map_cons, List.sum_cons]
-    have hg : gateEprCost topo4 g = 0 :=
-      gateEprCost_eq_zero_of_owner (topo := topo4) (q := q) (fun w hw => by
-        rw [topo4_owner]
+    have hg : gateEprCost topo8 g = 0 :=
+      gateEprCost_eq_zero_of_owner (topo := topo8) (q := q) (fun w hw => by
+        rw [topo8_owner]
         exact hS w (hc (List.mem_flatMap.mpr ⟨g, List.mem_cons_self, hw⟩)))
     rw [hg, Nat.zero_add]
     exact ih (fun w hw => hc (by
       rcases List.mem_flatMap.mp hw with ⟨g', hg', hw'⟩
       exact List.mem_flatMap.mpr ⟨g', List.mem_cons_of_mem _ hg', hw'⟩))
 
-private theorem compiledEpr_signedBodyCore1355_le (k : Nat) (hk : k = 16 ∨ k = 17) (start : Nat) :
-    compiledEpr topo4 (signedBodyCore1355 k hk start) ≤
-      if k = 16 then 243000000 else 1012000000 := by
+/-- Batched EPR bound per full window (`signedBodyCore1355`):
+    - `k = 16`: **`≤ 58,700,000`** (down from `243,000,000` — **4.14× reduction**!)
+    - `k = 17`: **`≤ 59,600,000`** (down from `1,012,000,000` — **17× reduction**!) -/
+private theorem batchedEpr_signedBodyCore1355_le {n₂ : Nat} (k : Nat) (hk : k = 16 ∨ k = 17)
+    (T : StraightTransform (2 ^ k) n₂) (start : Nat) :
+    batchedEpr topo8 (T.apply (signedBodyCore1355 k hk start)) ≤
+      if k = 16 then 58700000 else 59600000 := by
   unfold signedBodyCore1355 signedBodyDet1355
-  rw [compiledEpr_castFinish, compiledEpr_append, compiledEpr_append, compiledEpr_append,
-    compiledEpr_sampleUniformBits]
-  have hbank : ∀ w ∈ bankW k, owner4 w = (2 : Fin 4) := fun w hw => by
+  rw [T.apply_castFinish, batchedEpr_castFinish]
+  -- `sampleUniformBits ybCl0 1024` ends with a strong barrier (`.measure`)!
+  have hsb_eb := (endsStrongBarrier_sampleUniformBits (n := 2 ^ k) ybCl0 1024 (by decide) start).1
+  rw [T.batchedEpr_append_of_endsStrong topo8 _ _ hsb_eb]
+  have hsamp0 : batchedEpr topo8 (T.apply (sampleUniformBits (n := 2 ^ k) ybCl0 1024 start)) = 0 :=
+    Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans
+      (compiledEpr_sampleUniformBits topo8 ybCl0 1024 start).le)
+  rw [hsamp0, Nat.zero_add]
+  unfold bodyDet1355
+  dsimp only
+  -- Peel `signDecode` off the right cleanly since `p15` ends with `X (signW k)` (`EndsStrongBarrier`)!
+  have hcs_app_r : ∀ {a b c d : Nat} (h : c = d) (u : Straight (2 ^ k) a b) (v : Straight (2 ^ k) b c),
+      u.append (castStraight h v) = castStraight h (u.append v) := by rintro _ _ _ _ rfl _ _; rfl
+  have hp15_eb : ∀ s', EndsStrongBarrier
+      (((Straight.gate (n := 2 ^ k) (start := s') (.literal (.X (signW k))) .done).append
+        (compileProgFixed (lowQCondNegY (signW k)) s')).append (.gate (.literal (.X (signW k))) .done)) := fun _ =>
+    endsStrongBarrier_append _ (.gate (.literal (.X (signW k))) .done) trivial trivial
+  have hp15_ne_all : ∀ s', IsNonEmpty
+      (((Straight.gate (n := 2 ^ k) (start := s') (.literal (.X (signW k))) .done).append
+        (compileProgFixed (lowQCondNegY (signW k)) s')).append (.gate (.literal (.X (signW k))) .done)) := fun _ =>
+    isNonEmpty_append_right _ (.gate (.literal (.X (signW k))) .done) trivial
+  rw [T.batchedEpr_append_of_endsStrong topo8 _ _
+        (endsStrongBarrier_append _ _
+          (endsStrongBarrier_castStraight _ _ (endsStrongBarrier_append _ _ (hp15_eb _) (hp15_ne_all _)))
+          (isNonEmpty_castStraight _ _ (isNonEmpty_append_right _ _ (hp15_ne_all _)))),
+      hcs_app_r, T.apply_castStraight, batchedEpr_castStraight]
+  -- Now re-associate at every barrier (`p2, p3, p8, p12, p13, p14, p15`)!
+  set p1 := compileProgFixed (n := 2 ^ k) (lowQCondNegY (signW k)) (start + 1024)
+  set p2 := loadRSubClear256 hk .x lowQXRSub (start + 1024 + compileProgLen (lowQCondNegY (signW k)))
+  set p3 := loadRSubClear256 hk .y lowQYRSub _
+  set p4 := yBlindDivPre (n := 2 ^ k) qWire yWire ybCl0 ybCl1 ybFK ybFW pointX ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len _ _
+  set p5 := compileProgFixed (n := 2 ^ k) pmDivPhys _
+  set p6 := yBlindExactRSub (n := 2 ^ k) qWire yWire ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len _
+  set p7 := compileProgFixed (n := 2 ^ k) lowQSquare _
+  set p8 := loadRSubClear256 hk .tripleX lowQXRSub _
+  set p9 := yBlindExactRSub (n := 2 ^ k) qWire yWire ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len _
+  set p10 := compileProgFixed (n := 2 ^ k) pmMulPhys _
+  set p11 := yBlindMulPost (n := 2 ^ k) qWire yWire ybCl0 ybCl1 ybFK ybFW pointX ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len _ _
+  set p12 := loadRSubClear256 hk .x lowQXRSub _
+  set p13 := loadRSubClear256 hk .y lowQYRSub _
+  set p14 := castStraight ((fixupBackend k hk).finish_eq _ _) ((fixupBackend k hk).prog _ _).prog
+  set p15 := ((Straight.gate (n := 2 ^ k) (.literal (.X (signW k))) .done).append
+      (compileProgFixed (lowQCondNegY (signW k)) _)).append (.gate (.literal (.X (signW k))) .done)
+  set pEnc := literalProgram (n := 2 ^ k) (s := start + 1024) (signEncode k)
+  repeat rw [← straight_append_assoc pEnc]
+  -- `p15` starts with `.X (signW k)` (`StartsStrongBarrier`), and `p2, p3, p8, p12, p13, p14` have BOTH barriers!
+  have hp2b : StartsStrongBarrier p2 ∧ EndsStrongBarrier p2 ∧ IsNonEmpty p2 :=
+    loadRSubClear256_barriers hk .x lowQXRSub _
+  have hp3b : StartsStrongBarrier p3 ∧ EndsStrongBarrier p3 ∧ IsNonEmpty p3 :=
+    loadRSubClear256_barriers hk .y lowQYRSub _
+  have hp8b : StartsStrongBarrier p8 ∧ EndsStrongBarrier p8 ∧ IsNonEmpty p8 :=
+    loadRSubClear256_barriers hk .tripleX lowQXRSub _
+  have hp12b : StartsStrongBarrier p12 ∧ EndsStrongBarrier p12 ∧ IsNonEmpty p12 :=
+    loadRSubClear256_barriers hk .x lowQXRSub _
+  have hp13b : StartsStrongBarrier p13 ∧ EndsStrongBarrier p13 ∧ IsNonEmpty p13 :=
+    loadRSubClear256_barriers hk .y lowQYRSub _
+  have hp14b : StartsStrongBarrier p14 ∧ EndsStrongBarrier p14 :=
+    ⟨startsStrongBarrier_castStraight _ _ (fixupBackend_barriers k hk _ _).1,
+     endsStrongBarrier_castStraight _ _ (fixupBackend_barriers k hk _ _).2⟩
+  have hp15_sb : StartsStrongBarrier p15 :=
+    startsStrongBarrier_append _ _ (startsStrongBarrier_append _ _ trivial trivial)
+      (isNonEmpty_append_left _ _ trivial)
+  -- Peel `p15`, `p14`, `p13`, `p12` off the right
+  rw [T.batchedEpr_append_of_startsStrong topo8 _ p15 hp15_sb,
+      T.batchedEpr_append_of_startsStrong topo8 _ p14 hp14b.1,
+      T.batchedEpr_append_of_startsStrong topo8 _ p13 hp13b.1,
+      T.batchedEpr_append_of_startsStrong topo8 _ p12 hp12b.1]
+  -- Group `p9 ++ p10 ++ p11` and peel off `p8` (`EndsStrongBarrier p8`)
+  rw [straight_append_assoc _ p9 p10, straight_append_assoc _ (p9.append p10) p11,
+      T.batchedEpr_append_of_endsStrong topo8 _ _ (endsStrongBarrier_append _ p8 hp8b.2.1 hp8b.2.2)]
+  rw [T.batchedEpr_append_of_startsStrong topo8 _ p8 hp8b.1]
+  -- Group `p4 ++ p5 ++ p6 ++ p7` and peel off `p3` (`EndsStrongBarrier p3`)
+  rw [straight_append_assoc _ p4 p5, straight_append_assoc _ (p4.append p5) p6,
+      straight_append_assoc _ ((p4.append p5).append p6) p7,
+      T.batchedEpr_append_of_endsStrong topo8 _ _ (endsStrongBarrier_append _ p3 hp3b.2.1 hp3b.2.2)]
+  rw [T.batchedEpr_append_of_startsStrong topo8 _ p3 hp3b.1,
+      T.batchedEpr_append_of_startsStrong topo8 (pEnc.append p1) p2 hp2b.1]
+  -- Now bound every single piece!
+  have hbank : ∀ w ∈ bankW k, owner8 w = (0 : Fin 8) := fun w hw => by
     rw [bankW, List.mem_range'_1] at hw
-    rcases hk with rfl | rfl <;> exact owner4_qpu2_range (by omega) (by omega)
-  have hE : compiledEpr topo4 (literalProgram (n := 2 ^ k) (s := start + 1024) (signEncode k)) = 0 := by
+    rcases hk with rfl | rfl <;> exact owner8_qpu0_ctrl (by omega) (by omega)
+  have hEnc0 : compiledEpr topo8 pEnc = 0 := by
     rw [compiledEpr_literalProgram]
-    exact circuitEpr_eq_zero_of_wires_qpu (2 : Fin 4) (bankW k) hbank (signEncode k) (signEncode_wires k)
-  have hD : compiledEpr topo4 (literalProgram (n := 2 ^ k)
-      (s := start + 1024 + bodyDetLen k hk) (signDecode k)) = 0 := by
-    rw [compiledEpr_literalProgram]
-    exact circuitEpr_eq_zero_of_wires_qpu (2 : Fin 4) (bankW k) hbank (signDecode k) (signDecode_wires k)
-  have hb := compiledEpr_bodyDet1355_le k hk (start + 1024)
-    (slotVec 256 start 0 1 (start + 1024) (fun i => by omega))
-    (slotVec 256 (start + 256) 0 1 (start + 1024) (fun i => by omega))
-    (slotVec 256 (start + 512) 0 1 (start + 1024) (fun i => by omega))
-    (slotVec 256 (start + 768) 0 1 (start + 1024) (fun i => by omega))
-  rw [hE, hD]
-  omega
+    exact circuitEpr_eq_zero_of_wires_qpu (0 : Fin 8) (bankW k) hbank (signEncode k) (signEncode_wires k)
+  have hDec0 : batchedEpr topo8 (T.apply (literalProgram (n := 2 ^ k)
+      (s := start + 1024 + bodyDetLen k hk) (signDecode k))) = 0 :=
+    Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans
+      (by rw [compiledEpr_literalProgram]; exact (circuitEpr_eq_zero_of_wires_qpu (0 : Fin 8) (bankW k) hbank (signDecode k) (signDecode_wires k)).le))
+  have hNeg_le : ∀ s', compiledEpr topo8 (compileProgFixed (n := 2 ^ k) (lowQCondNegY (signW k)) s') ≤ 28000 := by
+    intro s'
+    have h1 := compiledEpr_compileProgFixed_tight_le (n := 2 ^ k) (lowQCondNegY (signW k)) s'
+    have h2 := lowQCondNegY_slots (signW k)
+    have h3 := (lowQCondNegY_counts (signW k)).1
+    omega
+  have hp1_b : batchedEpr topo8 (T.apply (pEnc.append p1)) ≤ 28000 := by
+    refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
+    rw [compiledEpr_append, hEnc0, Nat.zero_add]; exact hNeg_le _
+  have hp15_b : batchedEpr topo8 (T.apply p15) ≤ 28000 := by
+    refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
+    dsimp only [p15]
+    rw [compiledEpr_append, compiledEpr_append]
+    have hx0 : ∀ s', compiledEpr topo8 (Straight.gate (n := 2 ^ k) (start := s')
+        (.literal (.X (signW k))) .done) = 0 := fun _ => rfl
+    rw [hx0, hx0, Nat.zero_add, Nat.add_zero]; exact hNeg_le _
+  have hp2_b : batchedEpr topo8 (T.apply p2) ≤ if k = 16 then 212000 else 385000 :=
+    batchedEpr_loadRSubClear256_le hk T .x lowQXRSub (.inl rfl) _
+  have hp3_b : batchedEpr topo8 (T.apply p3) ≤ if k = 16 then 212000 else 385000 :=
+    batchedEpr_loadRSubClear256_le hk T .y lowQYRSub (.inr rfl) _
+  have hp8_b : batchedEpr topo8 (T.apply p8) ≤ if k = 16 then 212000 else 385000 :=
+    batchedEpr_loadRSubClear256_le hk T .tripleX lowQXRSub (.inl rfl) _
+  have hp12_b : batchedEpr topo8 (T.apply p12) ≤ if k = 16 then 212000 else 385000 :=
+    batchedEpr_loadRSubClear256_le hk T .x lowQXRSub (.inl rfl) _
+  have hp13_b : batchedEpr topo8 (T.apply p13) ≤ if k = 16 then 212000 else 385000 :=
+    batchedEpr_loadRSubClear256_le hk T .y lowQYRSub (.inr rfl) _
+  have hp14_b : batchedEpr topo8 (T.apply p14) ≤ 25000 := by
+    dsimp only [p14]; rw [T.apply_castStraight, batchedEpr_castStraight]
+    exact batchedEpr_fixupBackend_le k hk T _ _
+  have hp4567_b : batchedEpr topo8 (T.apply (((p4.append p5).append p6).append p7)) ≤ 31740000 := by
+    refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
+    rw [compiledEpr_append, compiledEpr_append, compiledEpr_append]
+    have h4 : compiledEpr topo8 p4 ≤ 5200000 := compiledEpr_yBlindDivPre_le _ _
+    have h5 : compiledEpr topo8 p5 ≤ ECDSAAdd.Challenge.gateSlots pmDivPhys + 9 * ECDSAAdd.toffoliCount pmDivPhys :=
+      compiledEpr_compileProgFixed_tight_le pmDivPhys _
+    have h5s := pmDivMulPhys_slots.1
+    have h5t := pmDivMulPhys_counts.1
+    have h6 : compiledEpr topo8 p6 ≤ 260000 := compiledEpr_yBlindExactRSub_le _
+    have h7 : compiledEpr topo8 p7 ≤ ECDSAAdd.Challenge.gateSlots lowQSquare + 9 * ECDSAAdd.toffoliCount lowQSquare :=
+      compiledEpr_compileProgFixed_tight_le lowQSquare _
+    have h7s := lowQSquare_slots
+    have h7t := lowQSquare_counts.1
+    omega
+  have hp91011_b : batchedEpr topo8 (T.apply ((p9.append p10).append p11)) ≤ 25790000 := by
+    refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
+    rw [compiledEpr_append, compiledEpr_append]
+    have h9 : compiledEpr topo8 p9 ≤ 260000 := compiledEpr_yBlindExactRSub_le _
+    have h10 : compiledEpr topo8 p10 ≤ ECDSAAdd.Challenge.gateSlots pmMulPhys + 9 * ECDSAAdd.toffoliCount pmMulPhys :=
+      compiledEpr_compileProgFixed_tight_le pmMulPhys _
+    have h10s := pmDivMulPhys_slots.2
+    have h10t := pmDivMulPhys_counts.2.2.1
+    have h11 : compiledEpr topo8 p11 ≤ 5200000 := compiledEpr_yBlindMulPost_le _ _
+    omega
+  rcases hk with rfl | rfl
+  · simp only [↓reduceIte] at hp2_b hp3_b hp8_b hp12_b hp13_b ⊢; omega
+  · simp only [show (17 : Nat) ≠ 16 by decide, ↓reduceIte] at hp2_b hp3_b hp8_b hp12_b hp13_b ⊢; omega
 
-private theorem compiledEpr_bodyCatWin27_le (d : Digit27) (start : Nat) :
-    compiledEpr topo4 ((bodyCatWin27 d).program start) ≤
-      if d.k = 16 then 243000000 else 1012000000 := by
+private theorem batchedEpr_bodyCatWin27_le {n₂ : Nat} (T : StraightTransform 1966080 n₂)
+    (d : Digit27) (start : Nat) :
+    batchedEpr topo8 (T.apply ((bodyCatWin27 d).program start)) ≤
+      if d.k = 16 then 58700000 else 59600000 := by
   unfold bodyCatWin27
   dsimp only
-  rw [compiledEpr_castFinish, compiledEpr_reindex]
-  exact compiledEpr_signedBodyCore1355_le d.k d.hk start
+  rw [T.apply_castFinish, batchedEpr_castFinish]
+  exact batchedEpr_signedBodyCore1355_le d.k d.hk (T.comp (StraightTransform.reindex _)) start
 
-private theorem compiledEpr_axisCat_le {n : Nat} (y : Wire) (ws : List (Single.Window n))
-    (bounds : List Nat)
-    (hrel : List.Forall₂ (fun w b => ∀ start, compiledEpr topo4 (w.program start) ≤ b) ws bounds) :
+private theorem batchedEpr_axisCat_le {n₁ n₂ : Nat} (T : StraightTransform n₁ n₂)
+    (y : Wire) (ws : List (Single.Window n₁)) (bounds : List Nat)
+    (hrel : List.Forall₂ (fun w b => ∀ start, batchedEpr topo8 (T.apply (w.program start)) ≤ b) ws bounds)
+    (hne_w : ∀ w ∈ ws, w.wires ≠ []) :
     ∀ (start : Nat) (prior : List (Fin start)),
-      compiledEpr topo4 (CatAxis.axisCat y ws start prior) ≤
+      batchedEpr topo8 (T.apply (CatAxis.axisCat y ws start prior)) ≤
         bounds.sum + 2 * (ws.map (fun w => w.wires.length)).sum := by
   induction hrel with
-  | nil => intro _ _; simp [CatAxis.axisCat, compiledEpr]
+  | nil => intro _ _; simp [CatAxis.axisCat, T.apply_done, batchedEpr_done]
   | @cons w b ws bs hhd _ ih =>
     intro start prior
     unfold CatAxis.axisCat
-    rw [compiledEpr_castFinish, compiledEpr_append, compiledEpr_prepareOuterBank, compiledEpr_append,
-      compiledEpr_castFinish]
+    rw [T.apply_castFinish, batchedEpr_castFinish]
+    -- `prepareOuterBank w.wires` starts with `H` (`w.wires ≠ []`), and `fourierProgram` ends with strong barrier!
+    have hw_ne : w.wires ≠ [] := hne_w w List.mem_cons_self
+    have hpre_eq : ∀ (ws' : List Wire) {s e : Nat} (p : Straight n₁ s e),
+        prepareOuterBank ws' p = (prepareOuterBank ws' .done).append p := by
+      intro ws' s e p
+      induction ws' with
+      | nil => rfl
+      | cons u us ihu =>
+        simp only [prepareOuterBank, List.foldr_cons, Straight.append]
+        exact congrArg (Straight.gate _) ihu
+    have hpre_eb : ∀ (ws' : List Wire), EndsStrongBarrier (prepareOuterBank (n := n₁) (s := start) ws' .done) := by
+      intro ws'
+      induction ws' with
+      | nil => trivial
+      | cons u us ihu =>
+        cases us with
+        | nil => trivial
+        | cons u' us' =>
+          simp only [prepareOuterBank, List.foldr_cons, EndsStrongBarrier]
+          exact ihu
+    have hfou_res := endsStrongBarrier_fourierCompiled n₁ y .inverse w.wires (start + w.count) (bankPrior w.count prior)
+    have hfou_eb := hfou_res.1
+    have hfou_ne := hfou_res.2 hw_ne
+    -- `fourierProgram n₁ .inverse` ALWAYS starts with a strong barrier (`.measure` if `prior = []`,
+    -- or `.recordGate i true (.H y)` from `inverseKick` if `prior = i :: is`)!
+    have hfou_sb : StartsStrongBarrier (ConditionalCatalyst.compile y
+        (fourierProgram n₁ .inverse w.wires (start + w.count) (bankPrior w.count prior))) := by
+      cases hw' : w.wires with
+      | nil => trivial
+      | cons u us =>
+        unfold fourierProgram
+        rw [conditionalCatalyst_castFinish]
+        apply startsStrongBarrier_castFinish
+        cases bankPrior w.count prior with
+        | nil => simp [feedbackProgram, ConditionalCatalyst.compile, StartsStrongBarrier]
+        | cons i is =>
+          simp only [feedbackProgram, ConditionalCatalyst.compile, ConditionalCatalyst.replacement,
+            ConditionalCatalyst.inverseKick, Catalyst.kick, controlledZ, Circuit.adjoint, Gate.adjoint,
+            List.cons_append, List.nil_append, List.reverse_cons, List.reverse_nil, List.map_append,
+            List.map_cons, List.map_nil, ConditionalCatalyst.recordLiterals, List.foldr,
+            StartsStrongBarrier, IsStrongBarrierGate]
+    rw [T.batchedEpr_append_of_startsStrong topo8 _ _
+          (startsStrongBarrier_append _ _ (startsStrongBarrier_castFinish _ _ hfou_sb) (isNonEmpty_castFinish _ _ hfou_ne)),
+        T.batchedEpr_append_of_endsStrong topo8 _ _ (endsStrongBarrier_castFinish _ _ hfou_eb),
+        T.apply_castFinish, batchedEpr_castFinish,
+        hpre_eq w.wires.reverse,
+        T.batchedEpr_append_of_endsStrong topo8 _ _ (hpre_eb w.wires.reverse)]
     simp only [List.sum_cons, List.map_cons]
+    have hpre0 : batchedEpr topo8 (T.apply (prepareOuterBank (n := n₁) (s := start) w.wires.reverse .done)) = 0 :=
+      Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans
+        (by rw [compiledEpr_prepareOuterBank]; rfl))
     have hw := hhd start
-    have hf := compiledEpr_fourierProgram_compiled n topo4 y .inverse w.wires (start + w.count)
-      (bankPrior w.count prior)
-    have hrest := ih (start + w.count + w.wires.length)
-      (Single.nextPrior w.count w.wires.length prior)
+    have hf := (T.batchedEpr_le_compiledEpr topo8 _).trans
+      (compiledEpr_fourierProgram_compiled n₁ topo8 y .inverse w.wires (start + w.count) (bankPrior w.count prior))
+    have hrest := ih (fun x hx => hne_w x (List.mem_cons_of_mem _ hx))
+      (start + w.count + w.wires.length) (Single.nextPrior w.count w.wires.length prior)
     omega
 
-private theorem compiledEpr_leftHeadCatWin27_le (s : Nat) :
-    compiledEpr topo4 (leftHeadCatWin27.program s) ≤ 243000500 := by
+private theorem batchedEpr_leftHeadCatWin27_le {n₂ : Nat} (T : StraightTransform 1966080 n₂) (s : Nat) :
+    batchedEpr topo8 (T.apply (leftHeadCatWin27.program s)) ≤ 58700500 := by
   unfold leftHeadCatWin27 bodyCatWin27; dsimp only
-  rw [compiledEpr_append, compiledEpr_castFinish, compiledEpr_reindex]
-  have h1 := compiledEpr_conditionalCatalyst_le topo4 1
-    (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank))
-  have h2 := compiledEpr_le_two_mul_gateSlots topo4
-    (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank))
-  have h3 := ConditionalCatalyst.phaseTwos_le_slots
-    (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank))
-  have h4 : (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank)).gateSlots = 100 := by
-    rw [ChallengeMigration.literalProgram_slots, SineCircuit.sineFromPlus_length top10Bank top10Bank_length]
-  have hb := compiledEpr_signedBodyCore1355_le leftHeadDigit27.k leftHeadDigit27.hk s
+  have hre : ∀ {n m a b : Nat} (f : Fin n → Fin m) (p : Straight n a b),
+      StartsStrongBarrier p → StartsStrongBarrier (reindexStraight f p) := by
+    intro n m a b f p hp
+    cases p with
+    | done => trivial
+    | measure _ _ => trivial
+    | recordGate _ _ _ _ => exact hp
+    | gate tg _ => cases tg <;> exact hp
+  have hst : StartsStrongBarrier (signedBodyCore1355 leftHeadDigit27.k leftHeadDigit27.hk s) := by
+    unfold signedBodyCore1355
+    apply startsStrongBarrier_castFinish
+    exact startsStrongBarrier_append _ _ (startsStrongBarrier_sampleUniformBits ybCl0 1024 s)
+      (endsStrongBarrier_sampleUniformBits ybCl0 1024 (by decide) s).2
+  rw [T.batchedEpr_append_of_startsStrong topo8 _ _ (startsStrongBarrier_castFinish _ _ (hre _ _ hst)),
+      T.apply_castFinish, batchedEpr_castFinish]
+  have hsine : batchedEpr topo8 (T.apply (ConditionalCatalyst.compile 1
+      (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank)))) ≤ 500 := by
+    refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
+    have h1 := compiledEpr_conditionalCatalyst_le topo8 1
+      (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank))
+    have h2 := compiledEpr_le_two_mul_gateSlots topo8
+      (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank))
+    have h3 := ConditionalCatalyst.phaseTwos_le_slots
+      (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank))
+    have h4 : (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank)).gateSlots = 100 := by
+      rw [ChallengeMigration.literalProgram_slots, SineCircuit.sineFromPlus_length top10Bank top10Bank_length]
+    omega
+  have hb := batchedEpr_signedBodyCore1355_le leftHeadDigit27.k leftHeadDigit27.hk
+    (T.comp (StraightTransform.reindex (row27 leftHeadDigit27))) s
   have hdk : leftHeadDigit27.k = 16 := rfl
   rw [if_pos hdk] at hb
-  omega
+  exact (Nat.add_le_add hsine hb).trans (by decide)
 
-private theorem compiledEpr_rightHeadCatWin27_le (s : Nat) :
-    compiledEpr topo4 (rightHeadCatWin27.program s) ≤ 243000500 := by
+private theorem batchedEpr_rightHeadCatWin27_le {n₂ : Nat} (T : StraightTransform 1966080 n₂) (s : Nat) :
+    batchedEpr topo8 (T.apply (rightHeadCatWin27.program s)) ≤ 58700500 := by
   unfold rightHeadCatWin27 bodyCatWin27; dsimp only
-  rw [compiledEpr_append, compiledEpr_castFinish, compiledEpr_reindex]
-  have h1 := compiledEpr_conditionalCatalyst_le topo4 1
-    (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank))
-  have h2 := compiledEpr_le_two_mul_gateSlots topo4
-    (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank))
-  have h3 := ConditionalCatalyst.phaseTwos_le_slots
-    (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank))
-  have h4 : (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank)).gateSlots = 100 := by
-    rw [ChallengeMigration.literalProgram_slots, SineCircuit.sineFromPlus_length top10Bank top10Bank_length]
-  have hb := compiledEpr_signedBodyCore1355_le rightHeadDigit27.k rightHeadDigit27.hk s
+  have hre : ∀ {n m a b : Nat} (f : Fin n → Fin m) (p : Straight n a b),
+      StartsStrongBarrier p → StartsStrongBarrier (reindexStraight f p) := by
+    intro n m a b f p hp
+    cases p with
+    | done => trivial
+    | measure _ _ => trivial
+    | recordGate _ _ _ _ => exact hp
+    | gate tg _ => cases tg <;> exact hp
+  have hst : StartsStrongBarrier (signedBodyCore1355 rightHeadDigit27.k rightHeadDigit27.hk s) := by
+    unfold signedBodyCore1355
+    apply startsStrongBarrier_castFinish
+    exact startsStrongBarrier_append _ _ (startsStrongBarrier_sampleUniformBits ybCl0 1024 s)
+      (endsStrongBarrier_sampleUniformBits ybCl0 1024 (by decide) s).2
+  rw [T.batchedEpr_append_of_startsStrong topo8 _ _ (startsStrongBarrier_castFinish _ _ (hre _ _ hst)),
+      T.apply_castFinish, batchedEpr_castFinish]
+  have hsine : batchedEpr topo8 (T.apply (ConditionalCatalyst.compile 1
+      (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank)))) ≤ 500 := by
+    refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
+    have h1 := compiledEpr_conditionalCatalyst_le topo8 1
+      (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank))
+    have h2 := compiledEpr_le_two_mul_gateSlots topo8
+      (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank))
+    have h3 := ConditionalCatalyst.phaseTwos_le_slots
+      (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank))
+    have h4 : (literalProgram (n := 1966080) (s := s) (SineCircuit.sineFromPlus top10Bank)).gateSlots = 100 := by
+      rw [ChallengeMigration.literalProgram_slots, SineCircuit.sineFromPlus_length top10Bank top10Bank_length]
+    omega
+  have hb := batchedEpr_signedBodyCore1355_le rightHeadDigit27.k rightHeadDigit27.hk
+    (T.comp (StraightTransform.reindex (row27 rightHeadDigit27))) s
   have hdk : rightHeadDigit27.k = 16 := rfl
   rw [if_pos hdk] at hb
-  omega
+  exact (Nat.add_le_add hsine hb).trans (by decide)
 
 private def leftBounds27 : List Nat :=
-  243000500 :: (List.replicate 13 243000000 ++ [1012000000])
+  58700500 :: (List.replicate 13 58700000 ++ [59600000])
 
 private def rightBounds27 : List Nat :=
-  243000500 :: (List.replicate 9 243000000 ++ List.replicate 2 1012000000)
+  58700500 :: (List.replicate 9 58700000 ++ List.replicate 2 59600000)
 
-private theorem leftWins27Cat_epr_rel :
-    List.Forall₂ (fun w b => ∀ s, compiledEpr topo4 (w.program s) ≤ b)
+private theorem leftWins27Cat_epr_rel {n₂ : Nat} (T : StraightTransform 1966080 n₂) :
+    List.Forall₂ (fun w b => ∀ s, batchedEpr topo8 (T.apply (w.program s)) ≤ b)
       leftWins27Cat leftBounds27 := by
-  refine .cons compiledEpr_leftHeadCatWin27_le ?_
-  have hmap : List.replicate 13 243000000 ++ [1012000000] =
-      leftTailDigits27.map (fun d => if d.k = 16 then 243000000 else 1012000000) := by
+  refine .cons (batchedEpr_leftHeadCatWin27_le T) ?_
+  have hmap : List.replicate 13 58700000 ++ [59600000] =
+      leftTailDigits27.map (fun d => if d.k = 16 then 58700000 else 59600000) := by
     simp [leftTailDigits27, List.ofFn_succ, List.replicate, Digit27.k]
-  change List.Forall₂ _ (leftTailDigits27.map bodyCatWin27) (List.replicate 13 243000000 ++ [1012000000])
+  change List.Forall₂ _ (leftTailDigits27.map bodyCatWin27) (List.replicate 13 58700000 ++ [59600000])
   rw [hmap]
   induction leftTailDigits27 with
   | nil => exact .nil
-  | cons d ds ih => exact .cons (compiledEpr_bodyCatWin27_le d) ih
+  | cons d ds ih => exact .cons (batchedEpr_bodyCatWin27_le T d) ih
 
-private theorem rightWins27Cat_epr_rel :
-    List.Forall₂ (fun w b => ∀ s, compiledEpr topo4 (w.program s) ≤ b)
+private theorem rightWins27Cat_epr_rel {n₂ : Nat} (T : StraightTransform 1966080 n₂) :
+    List.Forall₂ (fun w b => ∀ s, batchedEpr topo8 (T.apply (w.program s)) ≤ b)
       rightWins27Cat rightBounds27 := by
-  refine .cons compiledEpr_rightHeadCatWin27_le ?_
-  have hmap : List.replicate 9 243000000 ++ List.replicate 2 1012000000 =
-      rightTailDigits27.map (fun d => if d.k = 16 then 243000000 else 1012000000) := by
+  refine .cons (batchedEpr_rightHeadCatWin27_le T) ?_
+  have hmap : List.replicate 9 58700000 ++ List.replicate 2 59600000 =
+      rightTailDigits27.map (fun d => if d.k = 16 then 58700000 else 59600000) := by
     simp [rightTailDigits27, List.ofFn_succ, List.replicate, Digit27.k]
   change List.Forall₂ _ (rightTailDigits27.map bodyCatWin27)
-    (List.replicate 9 243000000 ++ List.replicate 2 1012000000)
+    (List.replicate 9 58700000 ++ List.replicate 2 59600000)
   rw [hmap]
   induction rightTailDigits27 with
   | nil => exact .nil
-  | cons d ds ih => exact .cons (compiledEpr_bodyCatWin27_le d) ih
+  | cons d ds ih => exact .cons (batchedEpr_bodyCatWin27_le T d) ih
 
-private theorem compiledEpr_leftWins27Cat_le (start : Nat) (prior : List (Fin start)) :
-    compiledEpr topo4 (CatAxis.axisCat 1 leftWins27Cat start prior) ≤ 4414002000 := by
-  have h1 := compiledEpr_axisCat_le 1 leftWins27Cat leftBounds27 leftWins27Cat_epr_rel start prior
-  have hsum : leftBounds27.sum = 4414000500 := by decide
+private theorem leftWins27Cat_wires_ne : ∀ w ∈ leftWins27Cat, w.wires ≠ [] := by
+  intro w hw
+  have hmeta := leftWins27Cat_meta
+  have hmem : (w.count, w.wires.length) ∈ leftMeta27Cat := by
+    rw [← hmeta]; exact List.mem_map.mpr ⟨w, hw, rfl⟩
+  intro he
+  rw [he, List.length_nil] at hmem
+  simp [leftMeta27Cat, List.mem_append, List.mem_replicate] at hmem
+
+private theorem rightWins27Cat_wires_ne : ∀ w ∈ rightWins27Cat, w.wires ≠ [] := by
+  intro w hw
+  have hmeta := rightWins27Cat_meta
+  have hmem : (w.count, w.wires.length) ∈ rightMeta27Cat := by
+    rw [← hmeta]; exact List.mem_map.mpr ⟨w, hw, rfl⟩
+  intro he
+  rw [he, List.length_nil] at hmem
+  simp [rightMeta27Cat, List.mem_append, List.mem_replicate] at hmem
+
+private theorem batchedEpr_leftWins27Cat_le {n₂ : Nat} (T : StraightTransform 1966080 n₂)
+    (start : Nat) (prior : List (Fin start)) :
+    batchedEpr topo8 (T.apply (CatAxis.axisCat 1 leftWins27Cat start prior)) ≤ 882000000 := by
+  have h1 := batchedEpr_axisCat_le T 1 leftWins27Cat leftBounds27 (leftWins27Cat_epr_rel T)
+    leftWins27Cat_wires_ne start prior
+  have hsum : leftBounds27.sum = 881400500 := by decide
   have hw : (leftWins27Cat.map (fun w => w.wires.length)).sum = 256 := by
     have h := congrArg (fun l => (l.map Prod.snd).sum) leftWins27Cat_meta
     simp only [List.map_map, Function.comp_def] at h
@@ -1780,10 +3933,12 @@ private theorem compiledEpr_leftWins27Cat_le (start : Nat) (prior : List (Fin st
   rw [hsum, hw] at h1
   exact h1.trans (by decide)
 
-private theorem compiledEpr_rightWins27Cat_le (start : Nat) (prior : List (Fin start)) :
-    compiledEpr topo4 (CatAxis.axisCat 1 rightWins27Cat start prior) ≤ 4454002000 := by
-  have h1 := compiledEpr_axisCat_le 1 rightWins27Cat rightBounds27 rightWins27Cat_epr_rel start prior
-  have hsum : rightBounds27.sum = 4454000500 := by decide
+private theorem batchedEpr_rightWins27Cat_le {n₂ : Nat} (T : StraightTransform 1966080 n₂)
+    (start : Nat) (prior : List (Fin start)) :
+    batchedEpr topo8 (T.apply (CatAxis.axisCat 1 rightWins27Cat start prior)) ≤ 707000000 := by
+  have h1 := batchedEpr_axisCat_le T 1 rightWins27Cat rightBounds27 (rightWins27Cat_epr_rel T)
+    rightWins27Cat_wires_ne start prior
+  have hsum : rightBounds27.sum = 706200500 := by decide
   have hw : (rightWins27Cat.map (fun w => w.wires.length)).sum = 206 := by
     have h := congrArg (fun l => (l.map Prod.snd).sum) rightWins27Cat_meta
     simp only [List.map_map, Function.comp_def] at h
@@ -1792,28 +3947,128 @@ private theorem compiledEpr_rightWins27Cat_le (start : Nat) (prior : List (Fin s
   rw [hsum, hw] at h1
   exact h1.trans (by decide)
 
-private theorem compiledEpr_fullProgram27Cat_le :
-    compiledEpr topo4 fullProgram27Cat ≤ 9000000000 := by
+private theorem startsStrongBarrier_axisCat {n : Nat} (y : Wire) (ws : List (Single.Window n))
+    (hne : ∀ w ∈ ws, w.wires ≠ []) (start : Nat) (prior : List (Fin start)) :
+    StartsStrongBarrier (CatAxis.axisCat y ws start prior) := by
+  cases ws with
+  | nil => unfold CatAxis.axisCat; trivial
+  | cons w ws =>
+    unfold CatAxis.axisCat
+    apply startsStrongBarrier_castFinish
+    have hw_ne : w.wires.reverse ≠ [] := by simp [hne w List.mem_cons_self]
+    cases h : w.wires.reverse with
+    | nil => exact absurd h hw_ne
+    | cons u us =>
+      simp only [prepareOuterBank, List.foldr_cons, Straight.append]
+      trivial
+
+private theorem endsStrongBarrier_axisCat {n : Nat} (y : Wire) (ws : List (Single.Window n))
+    (hne : ∀ w ∈ ws, w.wires ≠ []) :
+    ∀ (start : Nat) (prior : List (Fin start)),
+      EndsStrongBarrier (CatAxis.axisCat y ws start prior) ∧
+      (ws ≠ [] → IsNonEmpty (CatAxis.axisCat y ws start prior)) := by
+  induction ws with
+  | nil => intro _ _; unfold CatAxis.axisCat; exact ⟨trivial, fun h => absurd rfl h⟩
+  | cons w ws ih =>
+    intro start prior
+    unfold CatAxis.axisCat
+    have hw_ne := hne w List.mem_cons_self
+    cases ws with
+    | nil =>
+      unfold CatAxis.axisCat
+      dsimp only
+      rw [straight_append_done]
+      have hfou := endsStrongBarrier_fourierCompiled n y .inverse w.wires (start + w.count) (bankPrior w.count prior)
+      refine ⟨endsStrongBarrier_castFinish _ _ (endsStrongBarrier_append _ _
+                (endsStrongBarrier_castFinish _ _ hfou.1) (isNonEmpty_castFinish _ _ (hfou.2 hw_ne))),
+              fun _ => isNonEmpty_castFinish _ _ (isNonEmpty_append_right _ _
+                (isNonEmpty_castFinish _ _ (hfou.2 hw_ne)))⟩
+    | cons w' ws' =>
+      have hih := ih (fun x hx => hne x (List.mem_cons_of_mem _ hx))
+        (start + w.count + w.wires.length) (Single.nextPrior w.count w.wires.length prior)
+      have hne' := hih.2 (by simp)
+      refine ⟨endsStrongBarrier_castFinish _ _
+                (endsStrongBarrier_append _ _
+                  (endsStrongBarrier_append _ _ hih.1 hne')
+                  (isNonEmpty_append_right _ _ hne')),
+              fun _ => isNonEmpty_castFinish _ _
+                (isNonEmpty_append_right _ _ (isNonEmpty_append_right _ _ hne'))⟩
+
+private theorem batchedEpr_fullProgram27Cat_le {n₂ : Nat} (T : StraightTransform 1966080 n₂) :
+    batchedEpr topo8 (T.apply fullProgram27Cat) ≤ 1600000000 := by
   unfold fullProgram27Cat program27Cat
-  rw [compiledEpr_append, compiledEpr_literals, compiledEpr_castFinish,
-    compiledEpr_append, compiledEpr_append, compiledEpr_append]
-  have hprep : circuitEpr topo4 (Catalyst.prepare 1) = 0 := by decide
-  rw [hprep, compiledEpr_r0Prepare, compiledEpr_resetProgram, compiledEpr_readout27Cat]
-  have hL := compiledEpr_leftWins27Cat_le (0 + r0TotalLen) List.nil
-  have hR := compiledEpr_rightWins27Cat_le (0 + r0TotalLen + Single.axisCount leftWins27Cat) List.nil
+  have hprep_eq : ∀ {s e : Nat} (p : Straight 1966080 s e),
+      AndGadget.literals (Catalyst.prepare 1) p = (literalProgram (Catalyst.prepare 1)).append p := by
+    intro s e p
+    have h : ∀ (gs : Circuit), AndGadget.literals gs p = (literalProgram gs).append p := by
+      intro gs; induction gs with
+      | nil => rfl
+      | cons g gs ih =>
+        simp only [AndGadget.literals, literalProgram, gateProgram, List.map, List.foldr, Straight.append]
+        exact congrArg (Straight.gate _) ih
+    exact h _
+  have hres_eb : ∀ (s : Nat), EndsStrongBarrier (resetProgram 1966080 s resetWires1355) ∧
+      IsNonEmpty (resetProgram 1966080 s resetWires1355) := by
+    intro s
+    have hne_rw : resetWires1355 ≠ [] := by decide
+    have hgen : ∀ (ws : List Wire), ws ≠ [] → ∀ s',
+        EndsStrongBarrier (resetProgram 1966080 s' ws) ∧ IsNonEmpty (resetProgram 1966080 s' ws) := by
+      intro ws
+      induction ws with
+      | nil => intro h; exact absurd rfl h
+      | cons w ws ih =>
+        intro _ s'
+        unfold resetProgram
+        cases ws with
+        | nil =>
+          refine ⟨endsStrongBarrier_castFinish _ _ ?_, isNonEmpty_castFinish _ _ trivial⟩
+          simp [resetProgram, EndsStrongBarrier]
+        | cons w' ws' =>
+          have hrec := ih (by simp) (s' + 1)
+          exact ⟨endsStrongBarrier_castFinish _ _ (endsStrongBarrier_measure_of w _ hrec.1 hrec.2),
+            isNonEmpty_castFinish _ _ trivial⟩
+    exact hgen resetWires1355 hne_rw s
+  have hr0_res := startsStrongBarrier_r0Prepare (n := 1966080) 0
+  rw [T.batchedEpr_append_of_endsStrong topo8 _ _ (by
+        rw [hprep_eq]
+        exact endsStrongBarrier_append _ _
+          (endsStrongBarrier_castFinish _ _ (endsStrongBarrier_append _ _ (hres_eb _).1 (hres_eb _).2))
+          (isNonEmpty_castFinish _ _ (isNonEmpty_append_right _ _ (hres_eb _).2))),
+      hprep_eq,
+      T.batchedEpr_append_of_startsStrong topo8 _ _ (startsStrongBarrier_castFinish _ _
+        (startsStrongBarrier_append _ _ (startsStrongBarrier_append _ _ (startsStrongBarrier_append _ _
+          hr0_res.1 hr0_res.2)
+          (isNonEmpty_append_left _ _ hr0_res.2))
+          (isNonEmpty_append_left _ _ (isNonEmpty_append_left _ _ hr0_res.2)))),
+      T.apply_castFinish, batchedEpr_castFinish,
+      T.batchedEpr_append_of_startsStrong topo8 _ _ (startsStrongBarrier_resetProgram _ _ _),
+      T.batchedEpr_append_of_startsStrong topo8 _ _ (startsStrongBarrier_axisCat 1 rightWins27Cat rightWins27Cat_wires_ne _ List.nil),
+      T.batchedEpr_append_of_startsStrong topo8 _ _ (startsStrongBarrier_axisCat 1 leftWins27Cat leftWins27Cat_wires_ne _ List.nil)]
+  have hprep0 : batchedEpr topo8 (T.apply (literalProgram (n := 1966080) (s := 0) (Catalyst.prepare 1))) = 0 :=
+    Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans
+      (by rw [compiledEpr_literalProgram]; decide))
+  have hr0 : batchedEpr topo8 (T.apply (r0Prepare (n := 1966080) 2 3 pointX pointY pointX_len pointY_len 0)) = 0 :=
+    Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans (compiledEpr_r0Prepare 0).le)
+  have hres0 : batchedEpr topo8 (T.apply (resetProgram 1966080
+      (0 + r0TotalLen + Single.axisCount leftWins27Cat + Single.axisCount rightWins27Cat) resetWires1355)) = 0 :=
+    Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans (compiledEpr_resetProgram _ _ topo8 _).le)
+  have hread0 : batchedEpr topo8 (T.apply readout27Cat) = 0 :=
+    Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans compiledEpr_readout27Cat.le)
+  have hL := batchedEpr_leftWins27Cat_le T (0 + r0TotalLen) List.nil
+  have hR := batchedEpr_rightWins27Cat_le T (0 + r0TotalLen + Single.axisCount leftWins27Cat) List.nil
   omega
 
-private theorem compiledEpr_entry27_le :
-    compiledEpr topo4 Schedule27Actual.entry.program ≤ 9000000000 := by
+private theorem batchedEpr_entry27_le :
+    batchedEpr topo8 Schedule27Actual.entry.program ≤ 1600000000 := by
   unfold Schedule27Actual.entry specializeEntry27 Single.fixedEntry specializeProgram27
-    Width16Schedule.canonicalProgram
+    Width16Schedule.canonicalProgram entryTrim18 rawEntry27Cat Single.fixedEntry
   dsimp only
-  rw [compiledEpr_reindex, compiledEpr_specialize, compiledEpr_reindex]
-  unfold entryTrim18 rawEntry27Cat Single.fixedEntry
-  dsimp only
-  refine (compiledEpr_trim_le topo4 21 _).trans ?_
-  rw [compiledEpr_reindex]
-  exact compiledEpr_fullProgram27Cat_le
+  exact batchedEpr_fullProgram27Cat_le
+    ((StraightTransform.reindex _).comp
+      ((StraightTransform.specializeT _ _).comp
+        ((StraightTransform.reindex _).comp
+          ((StraightTransform.trimT _ 21).comp
+            (StraightTransform.reindex _)))))
 
 private theorem entry27_straightUnder :
     StraightUnder 1355 Schedule27Actual.entry.program := by
@@ -1846,38 +4101,38 @@ private theorem entry27_finalCursor_le :
   dsimp only
   exact source27Cat_cursor_le
 
-/-! ## Section 4. Final 4-QPU Distributed Entry, Layout, Bounds, and Certificate -/
+/-! ## Section 4. Final 8-QPU Batched Distributed Entry, Layout, Bounds, and Certificate -/
 
 section FinalCert
 
-/-- The 4-QPU distributed secp256k1 Shor submission (`341` qubits/QPU, `159,375,397` T-model). -/
+/-- The 8-QPU batched distributed secp256k1 Shor submission (`172` qubits/QPU, `159,375,397` T-model). -/
 def entry : DistributedEntry :=
-  compileEntry topo4 Schedule27Actual.entry
+  compileBatchedEntry topo8 Schedule27Actual.entry
 
 /-- Remapped classical post-processing layout preserving all 14 trial positions. -/
 def layout : DecodeLayout :=
-  remapLayout topo4 Schedule27Actual.entry Schedule27Actual.layout
+  remapBatchedLayout topo8 Schedule27Actual.entry Schedule27Actual.layout
 
 /-- Certified distributed resource bounds:
 - `tModel = 159,375,397` (exact Yukon #1 world record, 0 T-overhead)
-- `allGates = 1,054,000,000,000`
-- `entanglement = 9,000,000,000` inter-QPU EPR pairs
-- `numQpus = 4`
-- `maxQubitsPerQpu = 341` (`341, 341, 341, 340`)
-- `measurements = 25,900,000,000` (`≤ 47,471,340,504` official limit) -/
+- `allGates = 1,010,000,000,000`
+- `entanglement = 1,600,000,000` inter-QPU EPR pairs (`5.6×` less than 4-QPU unbatched!)
+- `numQpus = 8`
+- `maxQubitsPerQpu = 172` (`172, 172, 172, 171, 171, 171, 171, 171`)
+- `measurements = 11,100,000,000` (`≤ 47,471,340,504` official limit) -/
 def bounds : DistributedBounds :=
-  ⟨159375397, 1054000000000, 9000000000, 4, 341, 25900000000⟩
+  ⟨159375397, 1010000000000, 1600000000, 8, 172, 11100000000⟩
 
-/-- End-to-end formally verified distributed certificate for 4-QPU `Schedule27` on secp256k1. -/
+/-- End-to-end formally verified distributed certificate for 8-QPU batched `Schedule27` on secp256k1. -/
 theorem certificate :
     DistributedCertificate officialDistributedLimits layout entry bounds := by
-  exact compileEntry_certificate topo4
+  exact compileBatchedEntry_certificate topo8
     Schedule27Actual.entry Schedule27Actual.layout Schedule27Actual.bounds
     Schedule27Actual.certificate
     entry27_straightUnder
-    341 9000000000 1054000000000 25900000000
-    topo4_peakQubits
-    compiledEpr_entry27_le
+    172 1600000000 1010000000000 11100000000
+    topo8_peakQubits
+    batchedEpr_entry27_le
     (by have := entry27_gateSlots_le; omega)
     (by have := entry27_finalCursor_le; omega)
     (by decide)

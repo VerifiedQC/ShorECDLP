@@ -631,7 +631,7 @@ private theorem catWrap2_eprSlots {n cur e : Nat} (a₁ a₂ c₁ b₁ b₂ c₂
   simp only [catWrap2, DistributedStraight.eprSlots, SlotOp.emit_eprSlots]
   omega
 
-private theorem compileSlot_gateSlots {n cur e : Nat} (topo : DistTopology)
+theorem compileSlot_gateSlots {n cur e : Nat} (topo : DistTopology)
     (op : SlotOp n cur)
     (next : DistributedStraight n (cur + gateExtraMeas topo op.rawGate) e) :
     (compileSlot topo op next).gateSlots =
@@ -652,7 +652,7 @@ private theorem compileSlot_gateSlots {n cur e : Nat} (topo : DistTopology)
     · simp [catWrap1_gateSlots, gateEprCost, hg, hat, hbt2]
     · simp [catWrap2_gateSlots, gateEprCost, hg, hat, hbt2]
 
-private theorem compileSlot_eprSlots {n cur e : Nat} (topo : DistTopology)
+theorem compileSlot_eprSlots {n cur e : Nat} (topo : DistTopology)
     (op : SlotOp n cur)
     (next : DistributedStraight n (cur + gateExtraMeas topo op.rawGate) e) :
     (compileSlot topo op next).eprSlots =
@@ -707,7 +707,7 @@ theorem compileStraight_eprSlots {n s e : Nat} (topo : DistTopology)
 
 /-! ### Placement Proof -/
 
-private theorem placed_epr_pair (topo : DistTopology)
+theorem placed_epr_pair (topo : DistTopology)
     {q₁ q₂ : Fin topo.numQpus} (hne : q₁ ≠ q₂)
     {a₁ a₂ : Wire} (ha₁ : a₁ ∈ topo.qpuWires q₁) (ha₂ : a₂ ∈ topo.qpuWires q₂) :
     ∃ i j : Fin topo.layout.length, i ≠ j ∧ a₁ ∈ topo.layout[i] ∧ a₂ ∈ topo.layout[j] := by
@@ -815,7 +815,7 @@ private theorem catWrap2_placed {n cur e : Nat} (topo : DistTopology)
     trivial, ⟨topo.qpuWires q₁, hq1_mem, h1c1⟩,
     hnext⟩
 
-private theorem compileSlot_placed {n cur e : Nat} (topo : DistTopology)
+theorem compileSlot_placed {n cur e : Nat} (topo : DistTopology)
     (op : SlotOp n cur)
     (hwf : op.rawGate.WellFormed)
     (hw : ∀ w ∈ gateWires op.rawGate, w < topo.dataLimit)
@@ -1003,18 +1003,18 @@ private theorem lastCases4_apply_lt {cur : Nat} (h : Fin cur → Bool) (b1 b2 b3
       Fin.castSucc (Fin.castSucc (Fin.castSucc (Fin.castSucc j))) := rfl
   rw [hcast, Fin.lastCases_castSucc, Fin.lastCases_castSucc, Fin.lastCases_castSucc, Fin.lastCases_castSucc]
 
-private theorem tCount_ds_epr {n s e : Nat} (a b : Wire) (next : DistributedStraight n s e)
+theorem tCount_ds_epr {n s e : Nat} (a b : Wire) (next : DistributedStraight n s e)
     (read : ConstantBit n → Bool) (h : Fin s → Bool) :
     ((DistributedStraight.epr a b next).instantiate read h).tCount =
       (next.instantiate read h).tCount := rfl
 
-private theorem tCount_ds_gate_lit_zero {n s e : Nat} (g : Gate) (hg : tCost g = 0)
+theorem tCount_ds_gate_lit_zero {n s e : Nat} (g : Gate) (hg : tCost g = 0)
     (next : DistributedStraight n s e) (read : ConstantBit n → Bool) (h : Fin s → Bool) :
     ((DistributedStraight.gate (.literal g) next).instantiate read h).tCount =
       (next.instantiate read h).tCount := by
   simp [DistributedStraight.instantiate, DistributedCircuit.tCount, TemplateGate.instantiate, hg]
 
-private theorem tCount_ds_recordGate_zero {n s e : Nat} (i : Fin s) (v : Bool) (g : Gate)
+theorem tCount_ds_recordGate_zero {n s e : Nat} (i : Fin s) (v : Bool) (g : Gate)
     (hg : tCost g = 0) (next : DistributedStraight n s e)
     (read : ConstantBit n → Bool) (h : Fin s → Bool) :
     ((DistributedStraight.recordGate i v g next).instantiate read h).tCount =
@@ -1022,7 +1022,7 @@ private theorem tCount_ds_recordGate_zero {n s e : Nat} (i : Fin s) (v : Bool) (
   simp only [DistributedStraight.instantiate, DistributedCircuit.tCount]
   split_ifs <;> simp [hg]
 
-private theorem tCount_ds_measure {n s e : Nat} (w : Wire)
+theorem tCount_ds_measure {n s e : Nat} (w : Wire)
     (next : DistributedStraight n (s + 1) e) (read : ConstantBit n → Bool) (h : Fin s → Bool) :
     ((DistributedStraight.measure w next).instantiate read h).tCount =
       max (next.instantiate read (Fin.lastCases false h)).tCount
@@ -1075,7 +1075,7 @@ private theorem catWrap2_tCount_le {n cur e : Nat} (a₁ a₂ c₁ b₁ b₂ c�
               tCount_ds_gate_lit_zero _ rfl]
           exact hnext _ _ _ _))))
 
-private theorem compileSlot_tCount_le {n cur e : Nat} (topo : DistTopology)
+theorem compileSlot_tCount_le {n cur e : Nat} (topo : DistTopology)
     (op : SlotOp n cur)
     (next : DistributedStraight n (cur + gateExtraMeas topo op.rawGate) e)
     (read : ConstantBit n → Bool) (hComp : Fin cur → Bool)
@@ -1201,13 +1201,13 @@ theorem compileStraight_tCount_le {n s e : Nat} (topo : DistTopology)
 def CleanComm (topo : DistTopology) (ψ : State) : Prop :=
   ∀ s, ψ s ≠ 0 → ∀ w, topo.dataLimit ≤ w → s w = false
 
-private theorem cleanComm_ket {topo : DistTopology} {s : BasisState}
+theorem cleanComm_ket {topo : DistTopology} {s : BasisState}
     (hs : ∀ w, topo.dataLimit ≤ w → s w = false) : CleanComm topo (ket s) := by
   intro u hu w hw
   have hsu : s = u := by by_contra hne; exact hu (ket_ne hne)
   subst hsu; exact hs w hw
 
-private theorem cleanComm_applyGate {topo : DistTopology} (g : Gate)
+theorem cleanComm_applyGate {topo : DistTopology} (g : Gate)
     (hg : ∀ w ∈ gateWires g, w < topo.dataLimit) (ψ : State) (hψ : CleanComm topo ψ) :
     CleanComm topo (applyGate g ψ) := by
   intro s hs w hw
@@ -1220,7 +1220,7 @@ private theorem cleanComm_applyGate {topo : DistTopology} (g : Gate)
     simpa [Quantum.run] using h1
   exact hframe s hs
 
-private theorem cleanComm_xReset {topo : DistTopology} (t : Wire) (ht : t < topo.dataLimit)
+theorem cleanComm_xReset {topo : DistTopology} (t : Wire) (ht : t < topo.dataLimit)
     (out : Bool) (ψ : State) (hψ : CleanComm topo ψ) :
     CleanComm topo (xResetKraus t out ψ) := by
   intro s hs w hw
@@ -1232,12 +1232,12 @@ private theorem cleanComm_xReset {topo : DistTopology} (t : Wire) (ht : t < topo
     (by cases out <;> simp [DistributedCircuit.run]) ψ (fun u hu => hψ u hu w hw)
   cases out <;> exact h1 s (by simpa using hs)
 
-private theorem clean_wire_of_cleanComm {topo : DistTopology} {ψ : State}
+theorem clean_wire_of_cleanComm {topo : DistTopology} {ψ : State}
     (hψ : CleanComm topo ψ) {w : Wire} (hw : topo.dataLimit ≤ w) :
     ∀ s, ψ s ≠ 0 → s w = false :=
   fun s hs => hψ s hs w hw
 
-private theorem invSqrt2_mul_self :
+theorem invSqrt2_mul_self :
     (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) * (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) = (1 / 2 : ℂ) := by
   rw [← Complex.ofReal_mul]
   have h : ((Real.sqrt 2)⁻¹ : ℝ) * ((Real.sqrt 2)⁻¹ : ℝ) = 1 / 2 := by
@@ -1254,7 +1254,7 @@ private theorem normSq_smul_complex (c : ℂ) (ψ : State) :
 private theorem bornMass_cons (b : InstrumentBranch) (bs : Instrument) (ψ : State) :
     Instrument.bornMass (b :: bs) ψ = normSq (b.kraus ψ) + Instrument.bornMass bs ψ := rfl
 
-private theorem bornMass_smul (I : Instrument) (c : ℂ) (ψ : State) :
+theorem bornMass_smul (I : Instrument) (c : ℂ) (ψ : State) :
     Instrument.bornMass I (c • ψ) = Complex.normSq c * Instrument.bornMass I ψ := by
   induction I with
   | nil => simp [Instrument.bornMass]
@@ -1272,7 +1272,7 @@ private theorem bornMass_filter_append (I₁ I₂ : Instrument) (p : InstrumentB
       Instrument.bornMass (I₁.filter p) ψ + Instrument.bornMass (I₂.filter p) ψ := by
   simp [List.filter_append, Instrument.bornMass]
 
-private theorem bornMass_filter_map_comp (I : Instrument) (before : State →ₗ[ℂ] State)
+theorem bornMass_filter_map_comp (I : Instrument) (before : State →ₗ[ℂ] State)
     (p : List Bool → Bool) (ψ : State) :
     Instrument.bornMass
       ((I.map fun b => ({ history := b.history, kraus := b.kraus.comp before } : InstrumentBranch)).filter
@@ -1286,7 +1286,7 @@ private theorem bornMass_filter_map_comp (I : Instrument) (before : State →ₗ
     · simp only [Bool.false_eq_true, if_false]; exact ih
     · simp only [if_true]; rw [bornMass_cons, bornMass_cons, ih]; rfl
 
-private theorem bornMass_filter_map_cons (I : Instrument) (bit : Bool) (before : State →ₗ[ℂ] State)
+theorem bornMass_filter_map_cons (I : Instrument) (bit : Bool) (before : State →ₗ[ℂ] State)
     (p : List Bool → Bool) (ψ : State) :
     Instrument.bornMass
       ((I.map fun b => ({ history := bit :: b.history, kraus := b.kraus.comp before } : InstrumentBranch)).filter
@@ -1300,7 +1300,7 @@ private theorem bornMass_filter_map_cons (I : Instrument) (bit : Bool) (before :
     · simp only [Bool.false_eq_true, if_false]; exact ih
     · simp only [if_true]; rw [bornMass_cons, bornMass_cons, ih]; rfl
 
-private theorem linearMap_eq_on_clean {V : BasisState → Prop}
+theorem linearMap_eq_on_clean {V : BasisState → Prop}
     (L₁ L₂ : State →ₗ[ℂ] State)
     (hket : ∀ s, V s → L₁ (ket s) = L₂ (ket s))
     (ψ : State) (hψ : ∀ s, ψ s ≠ 0 → V s) :
@@ -1320,13 +1320,13 @@ private theorem linearMap_eq_on_clean {V : BasisState → Prop}
     have he : Finsupp.single s c = c • ket s := by ext u; simp [ket]
     rw [map_add, map_add, he, map_smul, map_smul, hket s hvs, ih hvψ]
 
-private theorem upd_self_eq (s : BasisState) (w : Wire) (b : Bool) (h : s w = b) :
+theorem upd_self_eq (s : BasisState) (w : Wire) (b : Bool) (h : s w = b) :
     s[w ↦ b] = s := by
   funext i; by_cases hi : i = w
   · subst i; simp [h]
   · simp [upd, hi]
 
-private theorem upd_comm' (s : BasisState) {w₁ w₂ : Wire} (hne : w₁ ≠ w₂) (b₁ b₂ : Bool) :
+theorem upd_comm' (s : BasisState) {w₁ w₂ : Wire} (hne : w₁ ≠ w₂) (b₁ b₂ : Bool) :
     s[w₁ ↦ b₁][w₂ ↦ b₂] = s[w₂ ↦ b₂][w₁ ↦ b₁] := by
   funext i; by_cases h1 : i = w₁
   · subst h1; simp [upd, hne]
@@ -1334,7 +1334,7 @@ private theorem upd_comm' (s : BasisState) {w₁ w₂ : Wire} (hne : w₁ ≠ w�
     · subst h2; simp [upd, h1]
     · simp [upd, h1, h2]
 
-private theorem upd_twice' (s : BasisState) (w : Wire) (b₁ b₂ : Bool) :
+theorem upd_twice' (s : BasisState) (w : Wire) (b₁ b₂ : Bool) :
     s[w ↦ b₁][w ↦ b₂] = s[w ↦ b₂] := by
   funext i; by_cases hi : i = w
   · subst hi; simp
@@ -1342,14 +1342,14 @@ private theorem upd_twice' (s : BasisState) (w : Wire) (b₁ b₂ : Bool) :
 
 /-- Kraus operator for the cat-entangler preparation step (`epr a₁ a₂` clean branch,
 `CX c a₁; H a₁`, `xReset a₁ m₁`, conditional `X a₂` on `m₁`). -/
-private def catEntangleKraus (a₁ a₂ c : Wire) (m₁ : Bool) : State →ₗ[ℂ] State :=
+def catEntangleKraus (a₁ a₂ c : Wire) (m₁ : Bool) : State →ₗ[ℂ] State :=
   (Quantum.run (if m₁ then [.X a₂] else [])).comp
     ((xResetKraus a₁ m₁).comp
       ((Quantum.run [.CX c a₁, .H a₁]).comp (eprKraus a₁ a₂ false false)))
 
 /-- On a basis ket clean on `a₁, a₂`, `catEntangleKraus` copies `s c` onto `a₂`
 with amplitude `1/√2` and leaves `a₁` clean `false`. -/
-private theorem catEntangleKraus_ket (a₁ a₂ c : Wire) (m₁ : Bool)
+theorem catEntangleKraus_ket (a₁ a₂ c : Wire) (m₁ : Bool)
     (ha₁₂ : a₁ ≠ a₂) (hca₁ : c ≠ a₁) (hca₂ : c ≠ a₂)
     (s : BasisState) (hs₁ : s a₁ = false) (hs₂ : s a₂ = false) :
     catEntangleKraus a₁ a₂ c m₁ (ket s) =
@@ -1413,13 +1413,13 @@ private theorem catEntangleKraus_ket (a₁ a₂ c : Wire) (m₁ : Bool)
 
 /-- Kraus operator for the cat-entangler disentangling step (`xReset a₂ m₂`,
 followed by `H c; (if m₂ then X c else []); H c`). -/
-private def catDisentangleKraus (a₂ c : Wire) (m₂ : Bool) : State →ₗ[ℂ] State :=
+def catDisentangleKraus (a₂ c : Wire) (m₂ : Bool) : State →ₗ[ℂ] State :=
   (Quantum.run ([.H c] ++ (if m₂ then [.X c] else []) ++ [.H c])).comp
     (xResetKraus a₂ m₂)
 
 /-- On `ket (s[a₂ ↦ s c])`, `catDisentangleKraus` disentangles `a₂` back to `false`
 and cancels the measurement sign, yielding `(1/√2) • ket s`. -/
-private theorem catDisentangleKraus_ket (a₂ c : Wire) (m₂ : Bool)
+theorem catDisentangleKraus_ket (a₂ c : Wire) (m₂ : Bool)
     (s : BasisState) (hs₂ : s a₂ = false) :
     catDisentangleKraus a₂ c m₂ (ket (s[a₂ ↦ s c])) =
       (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) • ket s := by
@@ -1536,7 +1536,7 @@ private theorem catWrap2Kraus_eq_quarter {topo : DistTopology}
     rw [hq]
   simpa using hlin
 
-private theorem bornMass_ds_epr_clean {n s e : Nat} (a b : Wire)
+theorem bornMass_ds_epr_clean {n s e : Nat} (a b : Wire)
     (next : DistributedStraight n s e) (read : ConstantBit n → Bool) (h : Fin s → Bool)
     (p : List Bool → Bool) (ψ : State)
     (ha : ∀ u, ψ u ≠ 0 → u a = false) (hb : ∀ u, ψ u ≠ 0 → u b = false) :
@@ -1557,7 +1557,7 @@ private theorem bornMass_ds_epr_clean {n s e : Nat} (a b : Wire)
       eprKraus_tt_of_clean a b ψ ha]
   rw [bornMass_zero, add_zero, add_zero, add_zero]
 
-private theorem bornMass_ds_gate_lit {n s e : Nat} (g : Gate)
+theorem bornMass_ds_gate_lit {n s e : Nat} (g : Gate)
     (next : DistributedStraight n s e) (read : ConstantBit n → Bool) (h : Fin s → Bool)
     (p : List Bool → Bool) (ψ : State) :
     Instrument.bornMass
@@ -1569,7 +1569,7 @@ private theorem bornMass_ds_gate_lit {n s e : Nat} (g : Gate)
       { history := br.history, kraus := br.kraus.comp (Quantum.run [g]) }).filter (fun br => p br.history)) ψ = _
   exact bornMass_filter_map_comp _ _ _ _
 
-private theorem bornMass_ds_recordGate {n s e : Nat} (i : Fin s) (v : Bool) (g : Gate)
+theorem bornMass_ds_recordGate {n s e : Nat} (i : Fin s) (v : Bool) (g : Gate)
     (next : DistributedStraight n s e) (read : ConstantBit n → Bool) (h : Fin s → Bool)
     (p : List Bool → Bool) (ψ : State) :
     Instrument.bornMass
@@ -1583,7 +1583,7 @@ private theorem bornMass_ds_recordGate {n s e : Nat} (i : Fin s) (v : Bool) (g :
       (fun br => p br.history)) ψ = _
   exact bornMass_filter_map_comp _ _ _ _
 
-private theorem bornMass_ds_slotOp {n s e : Nat} (op : SlotOp n s)
+theorem bornMass_ds_slotOp {n s e : Nat} (op : SlotOp n s)
     (next : DistributedStraight n s e) (read : ConstantBit n → Bool) (h : Fin s → Bool)
     (p : List Bool → Bool) (ψ : State) :
     Instrument.bornMass
@@ -1594,7 +1594,7 @@ private theorem bornMass_ds_slotOp {n s e : Nat} (op : SlotOp n s)
   rw [op.emit_instantiate]
   exact bornMass_filter_map_comp _ _ _ _
 
-private theorem bornMass_ds_measure {n s e : Nat} (w : Wire)
+theorem bornMass_ds_measure {n s e : Nat} (w : Wire)
     (next : DistributedStraight n (s + 1) e) (read : ConstantBit n → Bool) (h : Fin s → Bool)
     (p : List Bool → Bool) (ψ : State) :
     Instrument.bornMass
@@ -1871,7 +1871,7 @@ private theorem catWrap2_bornMass {n cur e : Nat} {topo : DistTopology}
 
 /-! ### Main Inductive Simulation Theorem -/
 
-private theorem compileSlot_bornMass {n cur e : Nat} (topo : DistTopology)
+theorem compileSlot_bornMass {n cur e : Nat} (topo : DistTopology)
     (op : SlotOp n cur)
     (hwf : op.rawGate.WellFormed)
     (hw : ∀ w ∈ gateWires op.rawGate, w < topo.dataLimit)
@@ -2319,7 +2319,7 @@ theorem projectHistory_getElem_eq {n s e : Nat} (topo : DistTopology)
       simp only [compiledIdxMap, Fin.val_cast, projectHistory]
       simpa only [List.append_assoc, List.singleton_append] using hstep
 
-private theorem readWord_map_eq (h₁ h₂ : List Bool) (f : Nat → Nat)
+theorem readWord_map_eq (h₁ h₂ : List Bool) (f : Nat → Nat)
     (hf : ∀ i : Nat, h₁[f i]? = h₂[i]?) (ws : List Nat) :
     readWord h₁ (ws.map f) = readWord h₂ ws := by
   induction ws with
@@ -2376,7 +2376,7 @@ private theorem verifiedCandidate_remapLayout (topo : DistTopology) (e : Straigh
   unfold verifiedCandidate
   rw [hcand]
 
-private theorem bornMass_filter_congr (I : Instrument) (p q : InstrumentBranch → Bool) (ψ : State)
+theorem bornMass_filter_congr (I : Instrument) (p q : InstrumentBranch → Bool) (ψ : State)
     (h : ∀ b ∈ I, p b = q b) :
     Instrument.bornMass (I.filter p) ψ = Instrument.bornMass (I.filter q) ψ := by
   induction I with

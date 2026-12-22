@@ -177,37 +177,42 @@ flowchart LR
 
 ---
 
-## 8. 4-QPU Distributed Yukon #1 (`Schedule27Distributed`)
+## 8. 8-QPU Shared-Control Cat-State Batched Yukon #1 (`Schedule27Distributed`)
 
-The active entrant in `ShorECDLP.Submission.Entrant.Main` compiles the Yukon #1 secp256k1 Shor submission (`Schedule27Actual`, `1,355` logical qubits, `159,375,397` T-model) onto **4 balanced QPUs** (`maxQubitsPerQpu = 341`, a **4× reduction** in per-QPU qubit capacity) using the formally verified cat-entangler compiler in `ShorECDLP/Submission/Entrant/DistributedCompiler.lean`.
+The active entrant in `ShorECDLP.Submission.Entrant.Main` compiles the Yukon #1 secp256k1 Shor submission (`Schedule27Actual`, `1,355` logical qubits, `159,375,397` T-model) onto **8 balanced QPUs** (`maxQubitsPerQpu = 172` — a **7.9× reduction** in per-QPU qubit capacity vs. single-QPU Yukon #1 and **2× smaller** than the 4-QPU unbatched compiler) while **simultaneously reducing inter-QPU entanglement by 5.6×** (`9,000,000,000 → 1,600,000,000` EPR pairs).
 
-### Verified Cat-Entangler Compiler (`DistributedCompiler.lean`)
+### Shared-Control Cat-State Batched Compiler (`BatchedCompiler.lean`)
 
-Given any `DistTopology` (assigning each data wire `< dataLimit` to a QPU, plus 2 reusable communication ancillae per QPU):
+In `Schedule27`, the dominant entanglement bottlenecks under per-gate compilation (`DistributedCompiler.lean`) are the QROM/table-lookup fan-outs (`ss2Compiled`, `ss3Compiled`, `compiledFixup16`, `compiledFixup17`), where a single unary-address control qubit `c` on QPU 0 drives `256` to `512` consecutive `CX` or classically-controlled `CZ` (`H; CX; H`) gates targeting remote QPUs.
 
-- **Local gates** (`X`, `H`, `P`, same-QPU `CX`/`CCX`) are emitted unchanged (`0` ebits).
-- **Cross-QPU `CX(c, t)`** is compiled via a 1-ebit Clifford cat-entangler (`1` EPR pair, `6` extra Clifford gates, `2` measurements, **`0` T-model overhead**).
-- **Cross-QPU `CCX(a, b, t)`** compiles each remote control wire into a local communication ancilla on `t`'s QPU (`1` or `2` ebits depending on whether 1 or 2 controls are remote, **`0` T-model overhead**).
-- **Master lifting theorem (`compileEntry_certificate`)**: lifts any verified single-QPU `Certificate` into a verified `DistributedCertificate` with identical `tModel` and identical secp256k1 recovery probability (`≥ 99 %`).
+Instead of paying `1` EPR pair per remote gate, `BatchedCompiler.lean` formally proves a **shared-control cat-state batching pass** (`compileBatchedEntry_certificate`):
 
-### Semantic 4-QPU Partition (`Schedule27Distributed.lean`)
+1. **Burst detection**: scans contiguous `CX` bursts (from `portLeaf` / `clCXWord`) and 4-gate `mixedCX` bursts (`H t; recordGate CX(c,t); H t` from `recordLeaf`) sharing the same control qubit `c`.
+2. **Cat-state fan-out (`1` EPR pair per touched remote QPU, not per gate)**: creates at most one cat-entangled proxy on each distinct remote QPU touched by the burst (`≤ 7` EPR pairs across all 8 QPUs, regardless of whether the burst hits `256` or `512` target wires!), executes all burst gates locally against each QPU's proxy, and uncomputes the cat state cleanly via X-basis measurement + LOCC `Z` correction.
+3. **Exact Born-mass & zero T-model overhead**: all cat-entangler / disentangler steps are Clifford-only (`tModel` unchanged at `159,375,397`), and `compileBatchedEntry_certificate` lifts the single-QPU `Schedule27Actual.certificate` into an end-to-end `DistributedCertificate` with identical secp256k1 recovery probability (`≥ 99 %`).
 
-- **QPU 0 (`339 + 2 = 341` qubits)**: `0..262` (`qWire=0`, `yWire=1`, `cl0=2`, `cl1=3`, …) ++ `519..579` ++ `1175..1189`. Keeps `r0Prepare` (~41B Clifford gates), `readout27Cat`, `resetProgram`, and `Catalyst.prepare 1` 100% local (`0` ebits).
-- **QPU 1 (`339 + 2 = 341` qubits)**: `263..518` (all 256 `pointX` wires) ++ `1190..1272`.
-- **QPU 2 (`339 + 2 = 341` qubits)**: `836..1174` (`rootWire`, `guardWire`, `pathBank15`, `bankW 17`, all 256 `hot8_1355`, 302 of 512 `hot9_1355`, `ybCl0/1/Cout/Cin/Zpad`). Keeps all 24 `k=16` `rawFixup16` stages, `302/512` of `rawFixup17`, `signEncode`/`signDecode`, `sampleUniformBits`, and all classical Y-blinding engines 100% local (`0` ebits).
-- **QPU 3 (`338 + 2 = 340` qubits)**: `580..835` (all 256 `pointY` wires) ++ `1273..1354`.
+This achieves a concrete positive example where **total qubits increase slightly** (`1,355 → 1,363 → 1,371` due to `2` comm ancillae per QPU), **per-QPU qubit capacity drops sharply** (`1,355 → 341 → 172`), AND **cross-QPU entanglement drops by 5.6×** (`9.0B → 1.6B`) at the same time.
 
-### Comparison: Single-QPU Yukon #1 vs. 3-QPU Naive vs. 4-QPU Yukon #1
+### Semantic 8-QPU Partition (`Schedule27Distributed.lean`)
 
-| Metric | Yukon #1 Single-QPU | 3-QPU Naive | **4-QPU Yukon #1 (`Schedule27Distributed`)** |
-|---|---:|---:|---:|
-| `numQpus` | 1 | 3 | **4** |
-| `maxQubitsPerQpu` | 1,355 | 206,624 | **341** (`341, 341, 341, 340`) |
-| `tModel` (`score_tModel`) | 159,375,397 | 8,918,039,383,771,648 | **159,375,397** (0 T-overhead) |
-| `entanglement` (EPR pairs) | 0 | 26,624 | **9,000,000,000** |
-| `allGates` | ≤ 1,000,000,000,000 | 3,620,864,829,683,712 | **1,054,000,000,000** (`10¹² + 6 × 9×10⁹`) |
-| `measurements` | 7,900,000,000 | 5,452,200 | **25,900,000,000** (`7.9×10⁹ + 2 × 9×10⁹`) |
-| Recovery probability | ≥ 99% | ≥ 99% | **≥ 99%** |
+Total physical qubits: `1,371` (`1,355` logical data wires + `16` reusable communication ancillae, 2 per QPU):
+
+- **QPU 0 (`170 + 2 = 172` qubits)**: global control & unary-address hub (`0..130` incl. `qWire`, `yWire`, `cl0`, `cl1`; `836..872` incl. `rootWire`, `guardWire`, `pathBank15`, `bankW 17`, `fixPaths8/9`, `fixScratch`; `1044..1045` `ybCl0/1`). Keeps unary address trees, `signEncode`/`signDecode`, `r0Prepare` / readout / reset, and classical Y-blinding engines local (`0` ebits).
+- **QPUs 1–4 (`172, 172, 171, 171` qubits)**: four 64-bit limb-aligned slices pairing corresponding 64-bit limbs of `pointX` (`263..518`) and `pointY` (`580..835`) with arithmetic workspace.
+- **QPUs 5–7 (`171, 171, 171` qubits)**: `hot8_1355` / `hot9_1355` measured-clear target banks and Y-blinding workspace.
+
+### Comparison: Single-QPU vs. 3-QPU Naive vs. 4-QPU Unbatched vs. 8-QPU Batched
+
+| Metric | Yukon #1 Single-QPU | 3-QPU Naive | 4-QPU Unbatched (`a640371`) | **8-QPU Batched (`Schedule27Distributed`)** |
+|---|---:|---:|---:|---:|
+| `numQpus` | 1 | 3 | 4 | **8** |
+| Total qubits (data + comm) | 1,355 | 207,140 | 1,363 | **1,371** (`1,355 + 16`) |
+| `maxQubitsPerQpu` | 1,355 | 206,624 | 341 (`341..340`) | **172** (`172, 172, 172, 171×5`) |
+| `tModel` (`score_tModel`) | 159,375,397 | 8,918,039,383,771,648 | 159,375,397 | **159,375,397** (0 T-overhead) |
+| `entanglement` (EPR pairs) | 0 | 26,624 | 9,000,000,000 | **1,600,000,000** (**5.6× less**) |
+| `allGates` | ≤ 1,000,000,000,000 | 3,620,864,829,683,712 | 1,054,000,000,000 | **1,010,000,000,000** (`10¹² + 6 × 1.6×10⁹`) |
+| `measurements` | 7,900,000,000 | 5,452,200 | 25,900,000,000 | **11,100,000,000** (`7.9×10⁹ + 2 × 1.6×10⁹`) |
+| Recovery probability | ≥ 99% | ≥ 99% | ≥ 99% | **≥ 99%** |
 
 > [!NOTE]
-> `tModel` counts only non-Clifford gates (`CCX = 7`, `P = 1`; `X`, `H`, `CX` cost `0`), whereas `allGates` counts every primitive gate including Cliffords. In `Schedule27Distributed`, `10¹²` of `allGates` comes from the upstream single-QPU `full27Cat_slots` Clifford-dominated upper bound, and the remaining `54 × 10⁹` comes from the `6` Clifford gates per cat-entangler ebit (`6 × 9 × 10⁹`).
+> `tModel` counts only non-Clifford gates (`CCX = 7`, `P = 1`; `X`, `H`, `CX` cost `0`), whereas `allGates` counts every primitive gate including Cliffords. In `Schedule27Distributed`, `10¹²` of `allGates` comes from the upstream single-QPU `full27Cat_slots` Clifford-dominated upper bound, and the remaining `≤ 10 × 10⁹` comes from the `6` Clifford gates per cat-entangler ebit (`6 × 1.6 × 10⁹ = 9.6 × 10⁹`).
