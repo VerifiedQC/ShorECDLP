@@ -78,4 +78,85 @@ theorem tCount_adjoint (c : Circuit) :
       rw [tCost_adjoint]
       exact Nat.add_comm _ _
 
+/-- Realistic fault-tolerant T-cost of a single primitive gate:
+- Clifford gates (`X`, `H`, `CX`) and Clifford phase rotations `P _ k _` with `k ≤ 2`
+  (`I`, `Z`, `S`, `S†`) cost `0`.
+- `T` / `T†` (`P _ 3 _`) costs `1`.
+- Small-angle non-Clifford dyadic phase rotations `P _ k _` with `k ≥ 4` (`±2π / 2^k`) are
+  charged a Ross–Selinger-style synthesis cost of `3 * k` T-gates so unbounded-precision
+  rotations cannot be priced as a single T-gate.
+- Unitary Toffoli `CCX` costs `7`. -/
+def realisticTCost : Gate → Nat
+  | .X _       => 0
+  | .H _       => 0
+  | .CX _ _    => 0
+  | .CCX _ _ _ => 7
+  | .P _ k _   => if k ≤ 2 then 0 else if k = 3 then 1 else 3 * k
+
+@[simp]
+theorem realisticTCost_adjoint (g : Gate) :
+    realisticTCost g.adjoint = realisticTCost g := by
+  cases g <;> rfl
+
+/-- Realistic Clifford-free, rotation-synthesis-aware T-count of a static circuit. -/
+def realisticTCount (c : Circuit) : Nat := (c.map realisticTCost).sum
+
+@[simp] theorem realisticTCount_nil : realisticTCount [] = 0 := rfl
+
+@[simp] theorem realisticTCount_cons (g : Gate) (c : Circuit) :
+    realisticTCount (g :: c) = realisticTCost g + realisticTCount c := rfl
+
+theorem realisticTCount_append (c₁ c₂ : Circuit) :
+    realisticTCount (c₁ ++ c₂) = realisticTCount c₁ + realisticTCount c₂ := by
+  induction c₁ with
+  | nil => simp
+  | cons g c ih => simp [ih, Nat.add_assoc]
+
+@[simp]
+theorem realisticTCount_adjoint (c : Circuit) :
+    realisticTCount (Circuit.adjoint c) = realisticTCount c := by
+  induction c with
+  | nil => rfl
+  | cons g c ih =>
+      rw [circuit_adjoint_cons, realisticTCount_append, ih]
+      change realisticTCount c + realisticTCost g.adjoint = realisticTCost g + realisticTCount c
+      rw [realisticTCost_adjoint]
+      exact Nat.add_comm _ _
+
+/-- On gates whose phase rotations satisfy `k ≤ 3` (Clifford + `T`), `realisticTCost ≤ tCost`. -/
+theorem realisticTCost_le_tCost_of_le_three (g : Gate)
+    (h : ∀ dir k t, g = .P dir k t → k ≤ 3) :
+    realisticTCost g ≤ tCost g := by
+  cases g with
+  | P dir k t =>
+      have hk := h dir k t rfl
+      simp only [realisticTCost, tCost]
+      split
+      · omega
+      · split <;> omega
+  | X _ => simp [realisticTCost, tCost]
+  | H _ => simp [realisticTCost, tCost]
+  | CX _ _ => simp [realisticTCost, tCost]
+  | CCX _ _ _ => simp [realisticTCost, tCost]
+
+/-- On gates whose phase rotations satisfy `k ≤ K`, the synthesis penalty over `tCost` is at
+most `3 * K` per non-Clifford rotation (`k ≥ 4`). -/
+theorem realisticTCost_le_tCost_add_phase (g : Gate) (K : Nat)
+    (h : ∀ dir k t, g = .P dir k t → k ≤ K) :
+    realisticTCost g ≤ tCost g +
+      (match g with | .P _ k _ => if 4 ≤ k then 3 * K else 0 | _ => 0) := by
+  cases g with
+  | P dir k t =>
+      have hk := h dir k t rfl
+      simp only [realisticTCost, tCost]
+      split
+      · omega
+      · split
+        · omega
+        · split <;> omega
+  | X _ => simp [realisticTCost, tCost]
+  | H _ => simp [realisticTCost, tCost]
+  | CX _ _ => simp [realisticTCost, tCost]
+  | CCX _ _ _ => simp [realisticTCost, tCost]
+
 end ShorECDLP

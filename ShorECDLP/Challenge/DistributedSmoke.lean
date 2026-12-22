@@ -286,4 +286,55 @@ theorem sharedWire_qpus_not_nodup :
     ¬ (([[0, 1], [1, 2]] : QpuLayout).flatten.Nodup) := by
   decide
 
+/-! ## Realistic network-setting canaries (topology, comm ports, realistic T-cost, cbits) -/
+
+/-- Dedicated communication ports for `smokeQpus`: wire 1 on QPU 0, wire 2 on QPU 1. -/
+def smokeCommPorts : QpuLayout := [[1], [2]]
+
+/-- `teleportSmokeProgram` satisfies `NetworkPlaced` on a 2-QPU ring with 1 comm port per QPU. -/
+theorem teleportSmokeProgram_networkPlaced :
+    teleportSmokeProgram.NetworkPlaced smokeQpus .ring smokeCommPorts := by
+  refine ⟨trivial, ⟨[0, 1], by decide, by decide⟩, ?_⟩
+  refine ⟨⟨⟨0, by decide⟩, ⟨1, by decide⟩, by decide, by decide, by decide, by decide, by decide⟩, ?_⟩
+  refine ⟨show (0 : Wire) ≠ 1 by decide, ⟨[0, 1], by decide, by decide⟩, ?_⟩
+  refine ⟨by decide, ?_⟩
+  refine ⟨trivial, ⟨[0, 1], by decide, by decide⟩, ?_⟩
+  refine ⟨by decide, ?_⟩
+  refine ⟨trivial, ⟨[2], by decide, by decide⟩, ?_⟩
+  refine ⟨trivial, ⟨[2], by decide, by decide⟩, ?_⟩
+  refine ⟨trivial, ⟨[2], by decide, by decide⟩, ?_⟩
+  refine ⟨trivial, ⟨[2], by decide, by decide⟩, ?_⟩
+  refine ⟨trivial, ⟨[2], by decide, by decide⟩, ?_⟩
+  exact ⟨by decide, trivial⟩
+
+/-- Teleportation consumes exactly `2` distinct cross-QPU classical bits (`1 ebit + 2 cbits`). -/
+example : teleportSmokeProgram.crossQpuCbits smokeQpus Fin.elim0 = 2 := by decide
+
+/-- Non-adjacent QPUs (0 and 2 on a 4-QPU ring) cannot directly execute `.epr`. -/
+theorem nonAdjacent_ring_epr_not_placed :
+    ¬ ((DistributedStraight.epr 0 2 .done : DistributedStraight 0 0 0).NetworkPlaced
+        ([[0], [1], [2], [3]] : QpuLayout) .ring ([[0], [1], [2], [3]] : QpuLayout)) := by
+  rintro ⟨⟨i, j, hadj, hi, hj, ha, hb⟩, _⟩
+  fin_cases i <;> fin_cases j <;> simp_all [InterconnectTopology.adjacent]
+
+/-- Diagonal QPUs (0 and 3 on a 2×2 grid) cannot directly execute `.epr`. -/
+theorem diagonal_grid2D_epr_not_placed :
+    ¬ ((DistributedStraight.epr 0 3 .done : DistributedStraight 0 0 0).NetworkPlaced
+        ([[0], [1], [2], [3]] : QpuLayout) (.grid2D 2 2) ([[0], [1], [2], [3]] : QpuLayout)) := by
+  rintro ⟨⟨i, j, hadj, hi, hj, ha, hb⟩, _⟩
+  fin_cases i <;> fin_cases j <;> simp_all [InterconnectTopology.adjacent]
+
+/-- A compute wire outside `commPorts` cannot be used as an `.epr` endpoint. -/
+theorem nonCommPort_epr_not_placed :
+    ¬ ((DistributedStraight.epr 0 2 .done : DistributedStraight 0 0 0).NetworkPlaced
+        smokeQpus .allToAll smokeCommPorts) := by
+  rintro ⟨⟨i, j, _, hi, hj, ha, hb⟩, _⟩
+  fin_cases i <;> fin_cases j <;> simp_all [smokeCommPorts]
+
+/-- Realistic T-cost charges `0` for Clifford `Z`/`S`, `1` for `T`, and `3*k` for `k ≥ 4`. -/
+example : realisticTCost (.P .forward 1 0) = 0 := rfl
+example : realisticTCost (.P .forward 2 0) = 0 := rfl
+example : realisticTCost (.P .forward 3 0) = 1 := rfl
+example : realisticTCost (.P .forward 10 0) = 30 := rfl
+
 end ShorECDLP.Challenge.DistributedSmoke

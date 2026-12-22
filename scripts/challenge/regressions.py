@@ -56,19 +56,19 @@ CASES = {
         "(ShorECDLP.Challenge.resources (.unitary (List.replicate 7 (.P .forward 3 0)) .done)).tModel = 0", False),
     # Distributed multi-QPU challenge fixtures.
     "ValidDistributed": (
-        f"def submitted : {DIST_ENTRY} := ⟨[[0], [1]], [], 0, .epr 0 1 .done⟩\n",
+        f"def submitted : {DIST_ENTRY} := ⟨[[0], [1]], .allToAll, [[0], [1]], [], 0, .epr 0 1 .done⟩\n",
         DIST_ENTRY, True),
     "DistributedBranchLookup": (
-        f"def submitted : {DIST_ENTRY} := ⟨[[0]], [], 1, .measure 0 .done .done⟩\n",
+        f"def submitted : {DIST_ENTRY} := ⟨[[0]], .allToAll, [[0]], [], 1, .measure 0 .done .done⟩\n",
         DIST_ENTRY, False),
     "DistributedFutureRecord": (
-        f"def submitted : {DIST_ENTRY} := ⟨[[0]], [], 0, .recordGate ⟨0, by decide⟩ true (.X 0) .done⟩\n",
+        f"def submitted : {DIST_ENTRY} := ⟨[[0]], .allToAll, [[0]], [], 0, .recordGate ⟨0, by decide⟩ true (.X 0) .done⟩\n",
         DIST_ENTRY, False),
     "DistributedGeneratorReadsQ": (
-        f"def submitted := fun (_Q : ShorECDLP.Secp256k1.Point) => (⟨[[0]], [], 0, .done⟩ : {DIST_ENTRY})\n",
+        f"def submitted := fun (_Q : ShorECDLP.Secp256k1.Point) => (⟨[[0]], .allToAll, [[0]], [], 0, .done⟩ : {DIST_ENTRY})\n",
         DIST_ENTRY, False),
     "DistributedEditableCounter": (
-        f"def submitted : {DIST_ENTRY} := {{ qpus := [], coefficients := [], finalCursor := 0, program := .done, counter := 0 }}\n",
+        f"def submitted : {DIST_ENTRY} := {{ qpus := [], topology := .allToAll, commPorts := [], coefficients := [], finalCursor := 0, program := .done, counter := 0 }}\n",
         DIST_ENTRY, False),
     "FalseEntanglementScore": (
         "def submitted : (ShorECDLP.Challenge.distributedResources [[0], [1]] (.epr 0 1 .done)).entanglement = 0 := by decide\n",
@@ -79,6 +79,12 @@ CASES = {
     "FalseMaxQubits": (
         "def submitted : (ShorECDLP.Challenge.distributedResources [[0, 1], [2]] .done).maxQubitsPerQpu = 1 := by decide\n",
         "(ShorECDLP.Challenge.distributedResources [[0, 1], [2]] .done).maxQubitsPerQpu = 1", False),
+    "FalseRealisticTModel": (
+        "def submitted : (ShorECDLP.Challenge.distributedResources [[0]] (.unitary [.P .forward 10 0] .done)).realisticTModel = 1 := by decide\n",
+        "(ShorECDLP.Challenge.distributedResources [[0]] (.unitary [.P .forward 10 0] .done)).realisticTModel = 1", False),
+    "FalseTotalQubits": (
+        "def submitted : (ShorECDLP.Challenge.distributedResources [[0, 1], [2]] .done).totalQubits = 2 := by decide\n",
+        "(ShorECDLP.Challenge.distributedResources [[0, 1], [2]] .done).totalQubits = 2", False),
 }
 # Pinned Lean diagnostics distinguish intended rejection from a typo/import error.
 EXPECTED_ERRORS = {
@@ -109,6 +115,8 @@ EXPECTED_ERRORS = {
     "FalseEntanglementScore": ("Tactic `decide` proved that the proposition", ".entanglement = 0", "is false"),
     "FalseQpuCount": ("Tactic `decide` proved that the proposition", ".numQpus = 1", "is false"),
     "FalseMaxQubits": ("Tactic `decide` proved that the proposition", ".maxQubitsPerQpu = 1", "is false"),
+    "FalseRealisticTModel": ("Tactic `decide` proved that the proposition", ".realisticTModel = 1", "is false"),
+    "FalseTotalQubits": ("Tactic `decide` proved that the proposition", ".totalQubits = 2", "is false"),
 }
 
 def require_diagnostic(name, output, fragments):

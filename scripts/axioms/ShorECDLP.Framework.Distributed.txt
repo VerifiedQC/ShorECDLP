@@ -1,3 +1,5 @@
+ShorECDLP.Distributed.DistributedCircuit.NetworkPlaced.placed
+ShorECDLP.Distributed.DistributedCircuit.NetworkPlaced.wellFormed
 ShorECDLP.Distributed.DistributedCircuit.Placed.wellFormed
 ShorECDLP.Distributed.DistributedCircuit.Placed.wires_subset
 ShorECDLP.Distributed.DistributedCircuit.WellFormed.seq
@@ -8,6 +10,9 @@ ShorECDLP.Distributed.DistributedCircuit.run_ofAdaptive
 ShorECDLP.Distributed.DistributedCircuit.run_preservesBornMass
 ShorECDLP.Distributed.DistributedCircuit.run_seq
 ShorECDLP.Distributed.DistributedCircuit.toffoliCount_mul_seven_le
+ShorECDLP.Distributed.DistributedCircuit.toffoliCount_mul_seven_le_realisticTCount
+ShorECDLP.Distributed.InterconnectTopology.adjacent_ne
+ShorECDLP.Distributed.InterconnectTopology.adjacent_symm
 ShorECDLP.Distributed.eprKraus_ff_of_clean
 ShorECDLP.Distributed.nodup_flatten_disjoint
 ShorECDLP.Distributed.normSq_eprKraus_sum

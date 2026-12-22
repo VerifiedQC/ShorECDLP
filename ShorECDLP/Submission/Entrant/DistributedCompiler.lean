@@ -163,6 +163,129 @@ theorem DistTopology.layout_nodup (topo : DistTopology) :
       intro h; apply hij; exact Fin.ext (by simpa using congrArg Fin.val h)
     exact topo.qpuWires_disjoint hne ha hb
 
+/-- Dedicated per-QPU communication ports `[comm0 q, comm1 q]` (`2` ports per QPU). -/
+def DistTopology.commPorts (topo : DistTopology) : QpuLayout :=
+  List.ofFn fun q : Fin topo.numQpus => [topo.comm0 q, topo.comm1 q]
+
+theorem DistTopology.commPorts_length (topo : DistTopology) :
+    topo.commPorts.length = topo.numQpus := by
+  simp [DistTopology.commPorts]
+
+theorem DistTopology.commPorts_peak_le (topo : DistTopology) :
+    peakQubits topo.commPorts ≤ 2 := by
+  rw [peakQubits_le_iff]
+  intro ws hws
+  simp only [DistTopology.commPorts, List.mem_ofFn] at hws
+  obtain ⟨q, rfl⟩ := hws
+  simp
+
+theorem DistTopology.layout_all_nonempty (topo : DistTopology) :
+    ∀ ws ∈ topo.layout, ws ≠ [] := by
+  intro ws hws
+  simp only [DistTopology.layout, List.mem_ofFn] at hws
+  obtain ⟨q, rfl⟩ := hws
+  intro h
+  have := topo.mem_qpuWires_comm0 q
+  rw [h] at this
+  exact List.not_mem_nil this
+
+theorem DistTopology.commPorts_subset (topo : DistTopology) :
+    ∀ i : Fin topo.layout.length,
+      topo.commPorts[i.val]'(by rw [topo.commPorts_length, ← topo.layout_length]; exact i.isLt) ⊆
+        topo.layout[i] := by
+  intro i w hw
+  rw [topo.layout_getElem i]
+  have hget : topo.commPorts[i.val]'(by rw [topo.commPorts_length, ← topo.layout_length]; exact i.isLt) =
+      [topo.comm0 ⟨i.val, by simpa [topo.layout_length] using i.isLt⟩,
+       topo.comm1 ⟨i.val, by simpa [topo.layout_length] using i.isLt⟩] := by
+    simp [DistTopology.commPorts]
+  rw [hget] at hw
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+  rcases hw with rfl | rfl
+  · exact topo.mem_qpuWires_comm0 _
+  · exact topo.mem_qpuWires_comm1 _
+
+theorem DistTopology.mem_commPorts_of_ge (topo : DistTopology) (i : Fin topo.layout.length)
+    {w : Wire} (hw : w ∈ topo.layout[i]) (hge : topo.dataLimit ≤ w) :
+    w ∈ topo.commPorts[i.val]'(by rw [topo.commPorts_length, ← topo.layout_length]; exact i.isLt) := by
+  rw [topo.layout_getElem i] at hw
+  simp only [DistTopology.qpuWires, List.mem_append, List.mem_filter, List.mem_range] at hw
+  have hget : topo.commPorts[i.val]'(by rw [topo.commPorts_length, ← topo.layout_length]; exact i.isLt) =
+      [topo.comm0 ⟨i.val, by simpa [topo.layout_length] using i.isLt⟩,
+       topo.comm1 ⟨i.val, by simpa [topo.layout_length] using i.isLt⟩] := by
+    simp [DistTopology.commPorts]
+  rw [hget]
+  rcases hw with ⟨hlt, _⟩ | hcomm
+  · omega
+  · exact hcomm
+
+theorem DistTopology.layout_totalQubits (topo : DistTopology) :
+    totalQubits topo.layout = topo.dataLimit + 2 * topo.numQpus := by
+  unfold totalQubits DistTopology.layout
+  rw [List.length_flatten, List.map_ofFn]
+  have hsum_add : ∀ {k : Nat} (f g : Fin k → Nat),
+      (List.ofFn (fun i => f i + g i)).sum = (List.ofFn f).sum + (List.ofFn g).sum := by
+    intro k f g
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      simp only [List.ofFn_succ, List.sum_cons, ih]
+      omega
+  have hsum_const : ∀ (k c : Nat), (List.ofFn (fun _ : Fin k => c)).sum = c * k := by
+    intro k c
+    induction k with
+    | zero => simp
+    | succ k ih =>
+      simp only [List.ofFn_succ, List.sum_cons, ih]
+      rw [Nat.mul_succ, Nat.add_comm]
+  have hsum_part : ∀ {k : Nat} (f : Wire → Fin k) (l : List Wire),
+      (List.ofFn (fun q : Fin k => (l.filter (fun w => f w == q)).length)).sum = l.length := by
+    intro k f l
+    induction l with
+    | nil =>
+      simp only [List.filter_nil, List.length_nil]
+      have h0 := hsum_const k 0
+      rw [Nat.zero_mul] at h0
+      exact h0
+    | cons x xs ih =>
+      have hind : ∀ (q : Fin k),
+          ((x :: xs).filter (fun w => f w == q)).length =
+            (if f x = q then 1 else 0) + (xs.filter (fun w => f w == q)).length := by
+        intro q
+        simp only [List.filter_cons]
+        by_cases h : f x = q
+        · simp [h, Nat.add_comm]
+        · simp [h]
+      have heq : (fun q : Fin k => ((x :: xs).filter (fun w => f w == q)).length) =
+          (fun q : Fin k => (if f x = q then 1 else 0) + (xs.filter (fun w => f w == q)).length) :=
+        funext hind
+      rw [heq, hsum_add, ih]
+      have h1 : ∀ {m : Nat} (t : Fin m),
+          (List.ofFn (fun q : Fin m => if t = q then (1 : Nat) else 0)).sum = 1 := by
+        intro m
+        induction m with
+        | zero => intro t; exact Fin.elim0 t
+        | succ m ihm =>
+          intro t
+          refine Fin.cases ?_ ?_ t
+          · simp only [List.ofFn_succ, List.sum_cons, ↓reduceIte]
+            have h0 : (fun q : Fin m => if (0 : Fin (m + 1)) = q.succ then (1 : Nat) else 0) =
+                (fun _ => 0) := by
+              funext q; exact if_neg (Fin.succ_ne_zero q).symm
+            rw [h0, hsum_const, Nat.zero_mul, Nat.add_zero]
+          · intro t'
+            simp only [List.ofFn_succ, List.sum_cons, Fin.succ_ne_zero, ↓reduceIte, Nat.zero_add]
+            have hs : (fun q : Fin m => if t'.succ = q.succ then (1 : Nat) else 0) =
+                (fun q : Fin m => if t' = q then (1 : Nat) else 0) := by
+              funext q; simp [Fin.succ_inj]
+            rw [hs, ihm t']
+      rw [h1 (f x), List.length_cons, Nat.add_comm]
+  have hq : (Function.comp List.length topo.qpuWires) =
+      (fun q : Fin topo.numQpus => ((List.range topo.dataLimit).filter (fun w => topo.owner w == q)).length + 2) := by
+    funext q
+    simp [DistTopology.qpuWires]
+  rw [hq, hsum_add, hsum_part topo.owner (List.range topo.dataLimit), hsum_const, List.length_range]
+
 /-! ## 2. Wire-range predicate and EPR cost per gate -/
 
 /-- Every wire appearing in `p` lies strictly below `limit`. -/
@@ -588,6 +711,8 @@ def projectHistory {n s e : Nat} (topo : DistTopology) :
 /-- Compile a `StraightEntry` into a `DistributedEntry` on `topo`. -/
 def compileEntry (topo : DistTopology) (e : StraightEntry) : DistributedEntry where
   qpus := topo.layout
+  topology := .allToAll
+  commPorts := topo.commPorts
   coefficients := e.coefficients
   finalCursor := compiledMeas topo e.program
   program := (compileStraight topo e.program 0 Fin.elim0).castFinish (Nat.zero_add _)
@@ -2391,26 +2516,413 @@ theorem bornMass_filter_congr (I : Instrument) (p q : InstrumentBranch → Bool)
       congr 1
       exact ih (fun x hx => h x (List.mem_cons_of_mem _ hx))
 
+/-- Every `.epr a b` in `p` uses endpoints `≥ limit` (dedicated communication ports). -/
+@[simp] def EprUsesCommOnly (limit : Nat) {n s e : Nat} : DistributedStraight n s e → Prop
+  | .done => True
+  | .gate _ next => EprUsesCommOnly limit next
+  | .recordGate _ _ _ next => EprUsesCommOnly limit next
+  | .measure _ next => EprUsesCommOnly limit next
+  | .epr a b next => limit ≤ a ∧ limit ≤ b ∧ EprUsesCommOnly limit next
+
+theorem eprUsesCommOnly_castStart {limit n s₁ s₂ e : Nat} (h : s₁ = s₂)
+    (p : DistributedStraight n s₁ e) :
+    EprUsesCommOnly limit (castStart h p) ↔ EprUsesCommOnly limit p := by
+  subst h; rfl
+
+theorem eprUsesCommOnly_castFinish {limit n s e₁ e₂ : Nat} (h : e₁ = e₂)
+    (p : DistributedStraight n s e₁) :
+    EprUsesCommOnly limit (p.castFinish h) ↔ EprUsesCommOnly limit p := by
+  subst h; rfl
+
+theorem SlotOp.emit_eprUsesCommOnly {limit n cur e : Nat} (op : SlotOp n cur)
+    (next : DistributedStraight n cur e) (h : EprUsesCommOnly limit next) :
+    EprUsesCommOnly limit (op.emit next) := by
+  cases op <;> simpa [SlotOp.emit] using h
+
+theorem networkPlaced_allToAll_of_placed (topo : DistTopology) {n s e : Nat}
+    (p : DistributedStraight n s e) (hp : p.Placed topo.layout)
+    (hc : EprUsesCommOnly topo.dataLimit p) :
+    p.NetworkPlaced topo.layout .allToAll topo.commPorts := by
+  induction p with
+  | done => trivial
+  | gate _ _ ih => exact ⟨hp.1, hp.2.1, ih hp.2.2 hc⟩
+  | recordGate _ _ _ _ ih => exact ⟨hp.1, hp.2.1, ih hp.2.2 hc⟩
+  | measure _ _ ih => exact ⟨hp.1, ih hp.2 hc⟩
+  | epr a b next ih =>
+      simp only [EprUsesCommOnly] at hc
+      obtain ⟨⟨i, j, hij, ha, hb⟩, hnext⟩ := hp
+      have hne : i.val ≠ j.val := fun h => hij (Fin.ext h)
+      have hadj : InterconnectTopology.allToAll.adjacent topo.layout.length i.val j.val = true := by
+        simp [InterconnectTopology.adjacent, hne]
+      have hi : i.val < topo.commPorts.length := by
+        rw [topo.commPorts_length, ← topo.layout_length]; exact i.isLt
+      have hj : j.val < topo.commPorts.length := by
+        rw [topo.commPorts_length, ← topo.layout_length]; exact j.isLt
+      exact ⟨⟨i, j, hadj, hi, hj,
+        topo.mem_commPorts_of_ge i ha hc.1, topo.mem_commPorts_of_ge j hb hc.2.1⟩,
+        ih hnext hc.2.2⟩
+
+theorem compileSlot_eprUsesCommOnly {n cur e : Nat} (topo : DistTopology)
+    (op : SlotOp n cur)
+    (next : DistributedStraight n (cur + gateExtraMeas topo op.rawGate) e)
+    (hnext : EprUsesCommOnly topo.dataLimit next) :
+    EprUsesCommOnly topo.dataLimit (compileSlot topo op next) := by
+  unfold compileSlot
+  split
+  · exact op.emit_eprUsesCommOnly _ ((eprUsesCommOnly_castStart _ _).mpr hnext)
+  · exact op.emit_eprUsesCommOnly _ ((eprUsesCommOnly_castStart _ _).mpr hnext)
+  · exact op.emit_eprUsesCommOnly _ ((eprUsesCommOnly_castStart _ _).mpr hnext)
+  · rename_i c t hg
+    by_cases hct : topo.owner c = topo.owner t
+    · simp only [hct, dite_true]
+      exact op.emit_eprUsesCommOnly _ ((eprUsesCommOnly_castStart _ _).mpr hnext)
+    · simp only [hct, dite_false, catWrap1, EprUsesCommOnly]
+      refine ⟨topo.comm0_ge _, topo.comm0_ge _, ?_⟩
+      exact SlotOp.emit_eprUsesCommOnly _ _ (by simp only [EprUsesCommOnly]; exact (eprUsesCommOnly_castStart _ _).mpr hnext)
+  · rename_i a b t hg
+    by_cases hat : topo.owner a = topo.owner t
+    · by_cases hbt : topo.owner b = topo.owner t
+      · simp only [hat, hbt, dite_true]
+        exact op.emit_eprUsesCommOnly _ ((eprUsesCommOnly_castStart _ _).mpr hnext)
+      · simp only [hat, hbt, dite_true, dite_false, catWrap1, EprUsesCommOnly]
+        refine ⟨topo.comm0_ge _, topo.comm0_ge _, ?_⟩
+        exact SlotOp.emit_eprUsesCommOnly _ _ (by simp only [EprUsesCommOnly]; exact (eprUsesCommOnly_castStart _ _).mpr hnext)
+    · by_cases hbt : topo.owner b = topo.owner t
+      · simp only [hat, hbt, dite_true, dite_false, catWrap1, EprUsesCommOnly]
+        refine ⟨topo.comm0_ge _, topo.comm0_ge _, ?_⟩
+        exact SlotOp.emit_eprUsesCommOnly _ _ (by simp only [EprUsesCommOnly]; exact (eprUsesCommOnly_castStart _ _).mpr hnext)
+      · simp only [hat, hbt, dite_false, catWrap2, EprUsesCommOnly]
+        refine ⟨topo.comm0_ge _, topo.comm0_ge _, topo.comm1_ge _, topo.comm1_ge _, ?_⟩
+        exact SlotOp.emit_eprUsesCommOnly _ _ (by simp only [EprUsesCommOnly]; exact (eprUsesCommOnly_castStart _ _).mpr hnext)
+
+theorem compileStraight_eprUsesCommOnly {n s e : Nat} (topo : DistTopology)
+    (p : Straight n s e) (cur : Nat) (idxMap : Fin s → Fin cur) :
+    EprUsesCommOnly topo.dataLimit (compileStraight topo p cur idxMap) := by
+  induction p generalizing cur with
+  | done => simp [compileStraight]
+  | gate tg next ih =>
+      simp only [compileStraight]
+      exact compileSlot_eprUsesCommOnly topo _ _ ((eprUsesCommOnly_castFinish _ _).mpr (ih _ _))
+  | recordGate _ _ _ next ih =>
+      simp only [compileStraight]
+      exact compileSlot_eprUsesCommOnly topo _ _ ((eprUsesCommOnly_castFinish _ _).mpr (ih _ _))
+  | measure _ next ih =>
+      simp only [compileStraight, EprUsesCommOnly]
+      exact (eprUsesCommOnly_castFinish _ _).mpr (ih _ _)
+
+/-- Every `.P _ k _` gate in `p` has angle index `k ≤ K`. -/
+@[simp] def StraightPhaseLe (K : Nat) {n s e : Nat} : Straight n s e → Prop
+  | .done => True
+  | .gate tg next =>
+      (∀ d k t, templateSlotGate tg = .P d k t → k ≤ K) ∧ StraightPhaseLe K next
+  | .recordGate _ _ g next =>
+      (∀ d k t, g = .P d k t → k ≤ K) ∧ StraightPhaseLe K next
+  | .measure _ next => StraightPhaseLe K next
+
+/-- Number of non-Clifford small-angle phase gate slots (`P _ k _` with `k ≥ 4`) in `p`. -/
+@[simp] def StraightPhase4Slots {n s e : Nat} : Straight n s e → Nat
+  | .done => 0
+  | .gate tg next =>
+      (match templateSlotGate tg with | .P _ k _ => if 4 ≤ k then 1 else 0 | _ => 0) +
+        StraightPhase4Slots next
+  | .recordGate _ _ g next =>
+      (match g with | .P _ k _ => if 4 ≤ k then 1 else 0 | _ => 0) +
+        StraightPhase4Slots next
+  | .measure _ next => StraightPhase4Slots next
+
+/-- Every `.P _ k _` gate in `p` has angle index `k ≤ K`. -/
+@[simp] def DistPhaseLe (K : Nat) {n s e : Nat} : DistributedStraight n s e → Prop
+  | .done => True
+  | .gate tg next =>
+      (∀ d k t, templateSlotGate tg = .P d k t → k ≤ K) ∧ DistPhaseLe K next
+  | .recordGate _ _ g next =>
+      (∀ d k t, g = .P d k t → k ≤ K) ∧ DistPhaseLe K next
+  | .measure _ next => DistPhaseLe K next
+  | .epr _ _ next => DistPhaseLe K next
+
+/-- Number of non-Clifford small-angle phase gate slots (`P _ k _` with `k ≥ 4`) in `p`. -/
+@[simp] def DistPhase4Slots {n s e : Nat} : DistributedStraight n s e → Nat
+  | .done => 0
+  | .gate tg next =>
+      (match templateSlotGate tg with | .P _ k _ => if 4 ≤ k then 1 else 0 | _ => 0) +
+        DistPhase4Slots next
+  | .recordGate _ _ g next =>
+      (match g with | .P _ k _ => if 4 ≤ k then 1 else 0 | _ => 0) +
+        DistPhase4Slots next
+  | .measure _ next => DistPhase4Slots next
+  | .epr _ _ next => DistPhase4Slots next
+
+theorem distPhaseLe_castStart {K n s₁ s₂ e : Nat} (h : s₁ = s₂)
+    (p : DistributedStraight n s₁ e) : DistPhaseLe K (castStart h p) ↔ DistPhaseLe K p := by
+  subst h; rfl
+
+theorem distPhaseLe_castFinish {K n s e₁ e₂ : Nat} (h : e₁ = e₂)
+    (p : DistributedStraight n s e₁) : DistPhaseLe K (p.castFinish h) ↔ DistPhaseLe K p := by
+  subst h; rfl
+
+theorem distPhase4Slots_castStart {n s₁ s₂ e : Nat} (h : s₁ = s₂)
+    (p : DistributedStraight n s₁ e) : DistPhase4Slots (castStart h p) = DistPhase4Slots p := by
+  subst h; rfl
+
+theorem distPhase4Slots_castFinish {n s e₁ e₂ : Nat} (h : e₁ = e₂)
+    (p : DistributedStraight n s e₁) : DistPhase4Slots (p.castFinish h) = DistPhase4Slots p := by
+  subst h; rfl
+
+/-- Universal realistic-T bound: if every phase gate in `p` has `k ≤ K`, then on every
+instantiation, `realisticTCount ≤ tCount + 3 * K * DistPhase4Slots p`. -/
+theorem realisticTCount_le_tCount_add_phase4 {n s e : Nat} (K : Nat)
+    (p : DistributedStraight n s e) (hK : DistPhaseLe K p)
+    (read : ConstantBit n → Bool) (h : Fin s → Bool) :
+    (p.instantiate read h).realisticTCount ≤
+      (p.instantiate read h).tCount + 3 * K * DistPhase4Slots p := by
+  induction p with
+  | done => simp [DistributedStraight.instantiate, DistributedCircuit.realisticTCount,
+      DistributedCircuit.tCount, DistPhase4Slots]
+  | gate tg next ih =>
+      simp only [DistPhaseLe] at hK
+      simp only [DistributedStraight.instantiate, DistributedCircuit.realisticTCount,
+        DistributedCircuit.tCount, DistPhase4Slots]
+      have hrec := ih hK.2 h
+      have hgate : ShorECDLP.realisticTCount (tg.instantiate read) ≤
+          ShorECDLP.tCount (tg.instantiate read) +
+          3 * K * (match templateSlotGate tg with | .P _ k _ => if 4 ≤ k then 1 else 0 | _ => 0) := by
+        cases tg with
+        | literal g =>
+            simp only [TemplateGate.instantiate, templateSlotGate, realisticTCount_cons,
+              realisticTCount_nil, tCount_cons, tCount_nil, Nat.add_zero]
+            have h1 := realisticTCost_le_tCost_add_phase g K hK.1
+            cases g with
+            | P d k t =>
+                simp only at h1 ⊢
+                split_ifs at h1 ⊢ <;> omega
+            | _ => simp only at h1 ⊢; omega
+        | whenBit r v g =>
+            simp only [TemplateGate.instantiate, templateSlotGate]
+            by_cases hr : read r = v
+            · simp only [if_pos hr, realisticTCount_cons, realisticTCount_nil,
+                tCount_cons, tCount_nil, Nat.add_zero]
+              have h1 := realisticTCost_le_tCost_add_phase g K hK.1
+              cases g with
+              | P d k t => simp only at h1 ⊢; split_ifs at h1 ⊢ <;> omega
+              | _ => simp only at h1 ⊢; omega
+            · simp only [if_neg hr, realisticTCount_nil, tCount_nil]; omega
+      rw [Nat.mul_add]; omega
+  | recordGate i v g next ih =>
+      simp only [DistPhaseLe] at hK
+      simp only [DistributedStraight.instantiate, DistributedCircuit.realisticTCount,
+        DistributedCircuit.tCount, DistPhase4Slots]
+      have hrec := ih hK.2 h
+      have hgate : ShorECDLP.realisticTCount (if h i = v then [g] else []) ≤
+          ShorECDLP.tCount (if h i = v then [g] else []) +
+          3 * K * (let g' := g; match g' with | .P _ k _ => if 4 ≤ k then 1 else 0 | _ => 0) := by
+        by_cases hc : h i = v
+        · simp only [if_pos hc, realisticTCount_cons, realisticTCount_nil,
+            tCount_cons, tCount_nil, Nat.add_zero]
+          have h1 := realisticTCost_le_tCost_add_phase g K hK.1
+          cases g with
+          | P d k t => simp only at h1 ⊢; split_ifs at h1 ⊢ <;> omega
+          | _ => simp only at h1 ⊢; omega
+        · simp only [if_neg hc, realisticTCount_nil, tCount_nil]; omega
+      dsimp only at hgate
+      rw [Nat.mul_add]; omega
+  | measure w next ih =>
+      simp only [DistPhaseLe] at hK
+      simp only [DistributedStraight.instantiate, DistributedCircuit.realisticTCount,
+        DistributedCircuit.tCount, DistPhase4Slots]
+      have h0 := ih hK (Fin.lastCases false h)
+      have h1 := ih hK (Fin.lastCases true h)
+      omega
+  | epr a b next ih =>
+      simp only [DistPhaseLe] at hK
+      simp only [DistributedStraight.instantiate, DistributedCircuit.realisticTCount,
+        DistributedCircuit.tCount, DistPhase4Slots]
+      exact ih hK h
+
+theorem SlotOp.emit_phase {K n cur e : Nat} (op : SlotOp n cur)
+    (next : DistributedStraight n cur e)
+    (hop : ∀ d k t, op.rawGate = .P d k t → k ≤ K) (hnext : DistPhaseLe K next) :
+    DistPhaseLe K (op.emit next) ∧
+    DistPhase4Slots (op.emit next) =
+      (match op.rawGate with | .P _ k _ => if 4 ≤ k then 1 else 0 | _ => 0) +
+        DistPhase4Slots next := by
+  cases op with
+  | template tg =>
+      simp only [SlotOp.emit, SlotOp.rawGate, DistPhaseLe, DistPhase4Slots] at hop ⊢
+      exact ⟨⟨hop, hnext⟩, trivial⟩
+  | record i v g =>
+      simp only [SlotOp.emit, SlotOp.rawGate, DistPhaseLe, DistPhase4Slots] at hop ⊢
+      exact ⟨⟨hop, hnext⟩, trivial⟩
+
+theorem compileSlot_phase {K n cur e : Nat} (topo : DistTopology)
+    (op : SlotOp n cur)
+    (next : DistributedStraight n (cur + gateExtraMeas topo op.rawGate) e)
+    (hop : ∀ d k t, op.rawGate = .P d k t → k ≤ K) (hnext : DistPhaseLe K next) :
+    DistPhaseLe K (compileSlot topo op next) ∧
+    DistPhase4Slots (compileSlot topo op next) =
+      (match op.rawGate with | .P _ k _ => if 4 ≤ k then 1 else 0 | _ => 0) +
+        DistPhase4Slots next := by
+  have hcw1 : ∀ (a₁ a₂ c : Wire) (iop : SlotOp n (cur + 1)) (nxt : DistributedStraight n (cur + 2) e),
+      (∀ d k t, iop.rawGate = .P d k t → k ≤ K) → DistPhaseLe K nxt →
+      DistPhaseLe K (catWrap1 a₁ a₂ c iop nxt) ∧
+      DistPhase4Slots (catWrap1 a₁ a₂ c iop nxt) =
+        (match iop.rawGate with | .P _ k _ => if 4 ≤ k then 1 else 0 | _ => 0) + DistPhase4Slots nxt := by
+    intro a₁ a₂ c iop nxt hiop hnxt
+    have h1 := iop.emit_phase
+      (.measure a₂ (.gate (.literal (.H c)) (.recordGate (Fin.last (cur + 1)) true (.X c) (.gate (.literal (.H c)) nxt))))
+      hiop (by simp only [DistPhaseLe, templateSlotGate]; exact ⟨fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), hnxt⟩)
+    refine ⟨by simp only [catWrap1, DistPhaseLe, templateSlotGate]; exact ⟨fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), h1.1⟩, ?_⟩
+    simp only [catWrap1, DistPhase4Slots, templateSlotGate, h1.2]; omega
+  have hcw2 : ∀ (a₁ a₂ c₁ b₁ b₂ c₂ : Wire) (iop : SlotOp n (cur + 2)) (nxt : DistributedStraight n (cur + 4) e),
+      (∀ d k t, iop.rawGate = .P d k t → k ≤ K) → DistPhaseLe K nxt →
+      DistPhaseLe K (catWrap2 a₁ a₂ c₁ b₁ b₂ c₂ iop nxt) ∧
+      DistPhase4Slots (catWrap2 a₁ a₂ c₁ b₁ b₂ c₂ iop nxt) =
+        (match iop.rawGate with | .P _ k _ => if 4 ≤ k then 1 else 0 | _ => 0) + DistPhase4Slots nxt := by
+    intro a₁ a₂ c₁ b₁ b₂ c₂ iop nxt hiop hnxt
+    have h1 := iop.emit_phase
+      (.measure b₂ (.gate (.literal (.H c₂)) (.recordGate (Fin.last (cur + 2)) true (.X c₂)
+        (.gate (.literal (.H c₂)) (.measure a₂ (.gate (.literal (.H c₁))
+          (.recordGate (Fin.last (cur + 3)) true (.X c₁) (.gate (.literal (.H c₁)) nxt))))))))
+      hiop
+      (by simp only [DistPhaseLe, templateSlotGate]; exact ⟨fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
+        fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), hnxt⟩)
+    refine ⟨by simp only [catWrap2, DistPhaseLe, templateSlotGate]; exact ⟨fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h),
+      fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), fun _ _ _ h => (by cases h), h1.1⟩, ?_⟩
+    simp only [catWrap2, DistPhase4Slots, templateSlotGate, h1.2]; omega
+  unfold compileSlot
+  split
+  · rename_i _ hg
+    have h1 := op.emit_phase (castStart (by simp [gateExtraMeas, gateEprCost, hg]) next) hop
+      ((distPhaseLe_castStart _ _).mpr hnext)
+    exact ⟨h1.1, by rw [h1.2, distPhase4Slots_castStart]⟩
+  · rename_i _ hg
+    have h1 := op.emit_phase (castStart (by simp [gateExtraMeas, gateEprCost, hg]) next) hop
+      ((distPhaseLe_castStart _ _).mpr hnext)
+    exact ⟨h1.1, by rw [h1.2, distPhase4Slots_castStart]⟩
+  · rename_i _ _ _ hg
+    have h1 := op.emit_phase (castStart (by simp [gateExtraMeas, gateEprCost, hg]) next) hop
+      ((distPhaseLe_castStart _ _).mpr hnext)
+    exact ⟨h1.1, by rw [h1.2, distPhase4Slots_castStart]⟩
+  · rename_i c t hg
+    by_cases hct : topo.owner c = topo.owner t
+    · simp only [hct, dite_true]
+      have h1 := op.emit_phase (castStart (by simp [gateExtraMeas, gateEprCost, hg, hct]) next) hop
+        ((distPhaseLe_castStart _ _).mpr hnext)
+      exact ⟨h1.1, by rw [h1.2, distPhase4Slots_castStart]⟩
+    · simp only [hct, dite_false]
+      have h1 := hcw1 (topo.comm0 (topo.owner c)) (topo.comm0 (topo.owner t)) c
+        ((op.shift (by omega : cur ≤ cur + 1)).mapGate (fun _ => .CX (topo.comm0 (topo.owner t)) t))
+        (castStart (by simp [gateExtraMeas, gateEprCost, hg, hct]) next)
+        (fun d k w h => by rw [SlotOp.rawGate_mapGate] at h; cases h)
+        ((distPhaseLe_castStart _ _).mpr hnext)
+      refine ⟨h1.1, ?_⟩
+      rw [h1.2, SlotOp.rawGate_mapGate, distPhase4Slots_castStart]
+      simp [hg]
+  · rename_i a b t hg
+    by_cases hat : topo.owner a = topo.owner t
+    · by_cases hbt : topo.owner b = topo.owner t
+      · simp only [hat, hbt, dite_true]
+        have h1 := op.emit_phase (castStart (by simp [gateExtraMeas, gateEprCost, hg, hat, hbt]) next) hop
+          ((distPhaseLe_castStart _ _).mpr hnext)
+        exact ⟨h1.1, by rw [h1.2, distPhase4Slots_castStart]⟩
+      · simp only [hat, hbt, dite_true, dite_false]
+        have h1 := hcw1 (topo.comm0 (topo.owner b)) (topo.comm0 (topo.owner t)) b
+          ((op.shift (by omega : cur ≤ cur + 1)).mapGate (fun _ => .CCX a (topo.comm0 (topo.owner t)) t))
+          (castStart (by simp [gateExtraMeas, gateEprCost, hg, hat, hbt]) next)
+          (fun d k w h => by rw [SlotOp.rawGate_mapGate] at h; cases h)
+          ((distPhaseLe_castStart _ _).mpr hnext)
+        refine ⟨h1.1, ?_⟩
+        rw [h1.2, SlotOp.rawGate_mapGate, distPhase4Slots_castStart]
+        simp [hg]
+    · by_cases hbt : topo.owner b = topo.owner t
+      · simp only [hat, hbt, dite_true, dite_false]
+        have h1 := hcw1 (topo.comm0 (topo.owner a)) (topo.comm0 (topo.owner t)) a
+          ((op.shift (by omega : cur ≤ cur + 1)).mapGate (fun _ => .CCX (topo.comm0 (topo.owner t)) b t))
+          (castStart (by simp [gateExtraMeas, gateEprCost, hg, hat, hbt]) next)
+          (fun d k w h => by rw [SlotOp.rawGate_mapGate] at h; cases h)
+          ((distPhaseLe_castStart _ _).mpr hnext)
+        refine ⟨h1.1, ?_⟩
+        rw [h1.2, SlotOp.rawGate_mapGate, distPhase4Slots_castStart]
+        simp [hg]
+      · simp only [hat, hbt, dite_false]
+        have h1 := hcw2
+          (topo.comm0 (topo.owner a)) (topo.comm0 (topo.owner t)) a
+          (topo.comm1 (topo.owner b)) (topo.comm1 (topo.owner t)) b
+          ((op.shift (by omega : cur ≤ cur + 2)).mapGate (fun _ => .CCX (topo.comm0 (topo.owner t)) (topo.comm1 (topo.owner t)) t))
+          (castStart (by simp [gateExtraMeas, gateEprCost, hg, hat, hbt]) next)
+          (fun d k w h => by rw [SlotOp.rawGate_mapGate] at h; cases h)
+          ((distPhaseLe_castStart _ _).mpr hnext)
+        refine ⟨h1.1, ?_⟩
+        rw [h1.2, SlotOp.rawGate_mapGate, distPhase4Slots_castStart]
+        simp [hg]
+
+theorem compileStraight_phase {K n s e : Nat} (topo : DistTopology)
+    (p : Straight n s e) (cur : Nat) (idxMap : Fin s → Fin cur)
+    (hK : StraightPhaseLe K p) :
+    DistPhaseLe K (compileStraight topo p cur idxMap) ∧
+    DistPhase4Slots (compileStraight topo p cur idxMap) = StraightPhase4Slots p := by
+  induction p generalizing cur with
+  | done => simp [compileStraight]
+  | gate tg next ih =>
+      simp only [StraightPhaseLe] at hK
+      have hrec := ih (cur + gateExtraMeas topo (templateSlotGate tg))
+        (shiftIdxMap (gateExtraMeas topo (templateSlotGate tg)) idxMap) hK.2
+      simp only [compileStraight]
+      have h1 := compileSlot_phase (K := K) (e := cur + compiledMeas topo (.gate tg next))
+        topo (.template tg)
+        ((compileStraight topo next (cur + gateExtraMeas topo (templateSlotGate tg))
+          (shiftIdxMap (gateExtraMeas topo (templateSlotGate tg)) idxMap)).castFinish
+          (by simp [compiledMeas, Nat.add_assoc]))
+        hK.1 ((distPhaseLe_castFinish _ _).mpr hrec.1)
+      exact ⟨h1.1, by simpa [SlotOp.rawGate, distPhase4Slots_castFinish, hrec.2] using h1.2⟩
+  | recordGate i v g next ih =>
+      simp only [StraightPhaseLe] at hK
+      have hrec := ih (cur + gateExtraMeas topo g)
+        (shiftIdxMap (gateExtraMeas topo g) idxMap) hK.2
+      simp only [compileStraight]
+      have h1 := compileSlot_phase (K := K) (e := cur + compiledMeas topo (.recordGate i v g next))
+        topo (.record (idxMap i) v g)
+        ((compileStraight topo next (cur + gateExtraMeas topo g)
+          (shiftIdxMap (gateExtraMeas topo g) idxMap)).castFinish
+          (by simp [compiledMeas, Nat.add_assoc]))
+        hK.1 ((distPhaseLe_castFinish _ _).mpr hrec.1)
+      exact ⟨h1.1, by simpa [SlotOp.rawGate, distPhase4Slots_castFinish, hrec.2] using h1.2⟩
+  | measure w next ih =>
+      simp only [StraightPhaseLe] at hK
+      have hrec := ih (cur + 1) (extendIdxMap idxMap) hK
+      simp only [compileStraight, DistPhaseLe, DistPhase4Slots, StraightPhase4Slots]
+      exact ⟨(distPhaseLe_castFinish _ _).mpr hrec.1, by rw [distPhase4Slots_castFinish, hrec.2]⟩
+
 /-- Master generic certificate lifting theorem: compiles ANY verified
 single-QPU `StraightEntry` (`Certificate`) onto ANY multi-QPU `DistTopology`
-with ZERO T-model overhead and exact Born-mass preservation (`≥ 99/100`). -/
-theorem compileEntry_certificate (topo : DistTopology)
+with ZERO T-model overhead, dedicated 2-port communication interfaces, realistic
+T-synthesis & cross-QPU cbit bounds, and exact Born-mass preservation (`≥ 99/100`). -/
+theorem compileEntry_certificate (topo : DistTopology) (limits : DistributedLimits)
     (e : StraightEntry) (layout : DecodeLayout) (sBounds : Bounds)
     (hcert : Certificate officialLimits layout e sBounds)
     (hunder : StraightUnder topo.dataLimit e.program)
-    (maxQpuBound entBound allGatesBound measBound : Nat)
+    (maxPhaseK phase4Bound : Nat)
+    (hphaseK : StraightPhaseLe maxPhaseK e.program)
+    (hphase4 : StraightPhase4Slots e.program ≤ phase4Bound)
+    (maxQpuBound entBound allGatesBound measBound realisticTBound cbitBound : Nat)
     (hpeak : peakQubits topo.layout ≤ maxQpuBound)
     (hent : compiledEpr topo e.program ≤ entBound)
     (hall : e.program.gateSlots + 6 * entBound ≤ allGatesBound)
     (hmeas : e.finalCursor + 2 * entBound ≤ measBound)
-    (hgateLim : allGatesBound ≤ officialDistributedLimits.gateSlots)
-    (hmeasLim : measBound ≤ officialDistributedLimits.measurements)
-    (hentLim : entBound ≤ officialDistributedLimits.entanglement)
-    (hqpuLim : topo.numQpus ≤ officialDistributedLimits.maxQpus) :
-    DistributedCertificate officialDistributedLimits
+    (hrealT : sBounds.tModel + 3 * maxPhaseK * phase4Bound ≤ realisticTBound)
+    (hcbit : measBound * (topo.numQpus - 1) ≤ cbitBound)
+    (hgateLim : allGatesBound ≤ limits.gateSlots)
+    (hmeasLim : measBound ≤ limits.measurements)
+    (htabLim : officialLimits.coefficientRows ≤ limits.coefficientRows)
+    (hcandLim : officialLimits.candidateChecks ≤ limits.candidateChecks)
+    (hentLim : entBound ≤ limits.entanglement)
+    (hqpuLim : topo.numQpus ≤ limits.maxQpus)
+    (hmaxqLim : maxQpuBound ≤ limits.maxQubitsPerQpu)
+    (hcommLim : 2 ≤ limits.maxCommQubitsPerQpu) :
+    DistributedCertificate limits
       (remapLayout topo e layout)
       (compileEntry topo e)
-      ⟨sBounds.tModel, allGatesBound, entBound, topo.numQpus, maxQpuBound, measBound⟩ := by
+      ⟨sBounds.tModel, realisticTBound, allGatesBound, entBound, cbitBound,
+       topo.numQpus, topo.dataLimit + 2 * topo.numQpus, maxQpuBound, 2, measBound⟩ := by
   have hslots_eq : (compileEntry topo e).program.gateSlots =
       e.program.gateSlots + 6 * compiledEpr topo e.program := by
     simp [compileEntry, DistributedStraight.gateSlots_castFinish, compileStraight_gateSlots]
@@ -2419,30 +2931,67 @@ theorem compileEntry_certificate (topo : DistTopology)
   have hcur_eq : (compileEntry topo e).finalCursor = e.finalCursor + 2 * compiledEpr topo e.program := by
     change compiledMeas topo e.program = _
     simpa using compiledMeas_eq topo e.program
+  have hplaced : (compileEntry topo e).program.Placed topo.layout := by
+    simp only [compileEntry, DistributedStraight.placed_castFinish]
+    exact compileStraight_placed topo e.program 0 Fin.elim0 hcert.wellFormed hunder
+  have hnetPlaced : (compileEntry topo e).program.NetworkPlaced topo.layout .allToAll topo.commPorts := by
+    apply networkPlaced_allToAll_of_placed topo _ hplaced
+    simp only [compileEntry, eprUsesCommOnly_castFinish]
+    exact compileStraight_eprUsesCommOnly topo e.program 0 Fin.elim0
+  have hph := compileStraight_phase (K := maxPhaseK) topo e.program 0 Fin.elim0 hphaseK
   refine {
     gateBudget := by rw [hslots_eq]; omega
     recordBudget := by rw [hcur_eq]; omega
-    tableBudget := hcert.tableBudget
+    tableBudget := hcert.tableBudget.trans htabLim
     candidateBudget := by
       have hl : (remapLayout topo e layout).trials.length = layout.trials.length := by
         simp [remapLayout]
-      simpa [remapLayout, hl] using hcert.candidateBudget
+      have hcb0 : (remapLayout topo e layout).trials.length *
+          decoderCandidateLimit (remapLayout topo e layout).kind (remapLayout topo e layout).params ≤
+          officialLimits.candidateChecks := by
+        simpa [remapLayout, hl] using hcert.candidateBudget
+      exact hcb0.trans hcandLim
     entanglementBudget := by rw [hepr_eq]; omega
     qpuBudget := by simpa [compileEntry, DistTopology.layout_length] using hqpuLim
+    maxQubitsBudget := hpeak.trans hmaxqLim
+    maxCommBudget := topo.commPorts_peak_le.trans hcommLim
     qpusNonempty := topo.layout_ne_nil
+    qpusAllNonempty := topo.layout_all_nonempty
     qpusDisjoint := topo.layout_nodup
-    placed := by
-      simp only [compileEntry, DistributedStraight.placed_castFinish]
-      exact compileStraight_placed topo e.program 0 Fin.elim0 hcert.wellFormed hunder
+    commPortsAligned := by simp [compileEntry, topo.commPorts_length, topo.layout_length]
+    commPortsSubset := topo.commPorts_subset
+    placed := hnetPlaced
+    commBounds := topo.commPorts_peak_le
+    cbitBounds := by
+      change (compileEntry topo e).program.crossQpuCbits topo.layout Fin.elim0 ≤ cbitBound
+      have hown := DistributedStraight.recordOwners_isSome_of_placed (measOwners := Fin.elim0)
+        (fun i => Fin.elim0 i) hplaced
+      have hcb := DistributedStraight.crossQpuCbits_le_mul_cursor topo.layout
+        (compileEntry topo e).program hown
+      rw [topo.layout_length] at hcb
+      refine hcb.trans ?_
+      exact (Nat.mul_le_mul_right _ (by rw [hcur_eq]; omega)).trans hcbit
     resources := fun Q => by
       have horig := hcert.resources Q
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simp [distributedResources, compileEntry, DistTopology.layout_length]
-      · simpa [distributedResources, compileEntry] using hpeak
-      · change ((compileEntry topo e).instantiate Q).tCount ≤ sBounds.tModel
+      have ht_le : ((compileEntry topo e).instantiate Q).tCount ≤ sBounds.tModel := by
         simp only [compileEntry, DistributedEntry.instantiate, DistributedStraight.instantiate_castFinish]
         exact (compileStraight_tCount_le topo e.program 0 Fin.elim0 _ Fin.elim0 Fin.elim0
           (fun i => Fin.elim0 i)).trans horig.2.1
+      refine ⟨?_, ?_, ?_, ht_le, ?_, ?_, ?_, ?_⟩
+      · simp [distributedResources, compileEntry, DistTopology.layout_length]
+      · simp [distributedResources, compileEntry, topo.layout_totalQubits]
+      · simpa [distributedResources, compileEntry] using hpeak
+      · change ((compileEntry topo e).instantiate Q).realisticTCount ≤ realisticTBound
+        have h1 : ((compileEntry topo e).instantiate Q).realisticTCount ≤
+            ((compileEntry topo e).instantiate Q).tCount +
+              3 * maxPhaseK * DistPhase4Slots (compileEntry topo e).program :=
+          realisticTCount_le_tCount_add_phase4 maxPhaseK (compileEntry topo e).program
+            (by simp only [compileEntry, distPhaseLe_castFinish]; exact hph.1)
+            (readConstant e.coefficients.get Q) Fin.elim0
+        have h2 : DistPhase4Slots (compileEntry topo e).program ≤ phase4Bound := by
+          simp only [compileEntry, distPhase4Slots_castFinish, hph.2]; exact hphase4
+        have h3 := Nat.mul_le_mul_left (3 * maxPhaseK) h2
+        omega
       · change ((compileEntry topo e).instantiate Q).allGateCount ≤ allGatesBound
         exact ((compileEntry topo e).program.allGateCount_le _ _).trans (by rw [hslots_eq]; omega)
       · change ((compileEntry topo e).program.instantiate _ _).entanglementCount ≤ entBound

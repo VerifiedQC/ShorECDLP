@@ -278,4 +278,134 @@ theorem teleportRegStraight_placed {n : Nat} (qpus : QpuLayout) (comm : Wire)
     simp only [teleportRegStraight, DistributedStraight.tSlots_castFinish,
       DistributedStraight.tSlots_append, teleportStraight_tSlots, ih, Nat.zero_add]
 
+theorem teleportStraight_networkPlaced {n : Nat} (qpus : QpuLayout)
+    (topo : InterconnectTopology) (commPorts : QpuLayout) (src a b : Wire) (cursor : Nat)
+    (i j : Nat) (hi : i < qpus.length) (hj : j < qpus.length)
+    (hadj : topo.adjacent qpus.length i j = true)
+    (hic : i < commPorts.length) (hjc : j < commPorts.length)
+    (hsrc : src ∈ qpus[i]) (ha : a ∈ qpus[i]) (hb : b ∈ qpus[j])
+    (hac : a ∈ commPorts[i]) (hbc : b ∈ commPorts[j]) (hsa : src ≠ a) :
+    (teleportStraight (n := n) src a b cursor).NetworkPlaced qpus topo commPorts := by
+  have hi_mem : qpus[i] ∈ qpus := List.getElem_mem hi
+  have hj_mem : qpus[j] ∈ qpus := List.getElem_mem hj
+  have hsrc_flat : src ∈ qpus.flatten := List.mem_flatten.mpr ⟨qpus[i], hi_mem, hsrc⟩
+  have ha_flat : a ∈ qpus.flatten := List.mem_flatten.mpr ⟨qpus[i], hi_mem, ha⟩
+  simp only [teleportStraight, DistributedStraight.NetworkPlaced, TemplateGate.WellFormed,
+    Gate.WellFormed, templateSlotGate, gateWires, List.mem_cons, List.not_mem_nil, or_false]
+  exact ⟨⟨⟨i, hi⟩, ⟨j, hj⟩, hadj, hic, hjc, hac, hbc⟩,
+    hsa, ⟨qpus[i], hi_mem, by rintro w (rfl | rfl) <;> assumption⟩,
+    hsrc_flat,
+    trivial, ⟨qpus[i], hi_mem, by rintro w rfl; exact ha⟩,
+    ha_flat,
+    trivial, ⟨qpus[j], hj_mem, by rintro w rfl; exact hb⟩,
+    trivial, ⟨qpus[j], hj_mem, by rintro w rfl; exact hb⟩,
+    trivial, ⟨qpus[j], hj_mem, by rintro w rfl; exact hb⟩,
+    trivial, ⟨qpus[j], hj_mem, by rintro w rfl; exact hb⟩,
+    trivial⟩
+
+theorem teleportRegStraight_networkPlaced {n : Nat} (qpus : QpuLayout)
+    (topo : InterconnectTopology) (commPorts : QpuLayout) (comm : Wire)
+    (pairs : List (Wire × Wire)) (cursor : Nat)
+    (i j : Nat) (hi : i < qpus.length) (hj : j < qpus.length)
+    (hadj : topo.adjacent qpus.length i j = true)
+    (hic : i < commPorts.length) (hjc : j < commPorts.length)
+    (hcomm : comm ∈ qpus[i]) (hcommc : comm ∈ commPorts[i])
+    (hpairs : ∀ p ∈ pairs, p.1 ∈ qpus[i] ∧ p.2 ∈ qpus[j] ∧ p.2 ∈ commPorts[j] ∧ p.1 ≠ comm) :
+    (teleportRegStraight (n := n) comm pairs cursor).NetworkPlaced qpus topo commPorts := by
+  induction pairs generalizing cursor with
+  | nil =>
+    simp [teleportRegStraight, DistributedStraight.networkPlaced_castFinish,
+      DistributedStraight.NetworkPlaced]
+  | cons p rest ih =>
+    rcases p with ⟨src, dst⟩
+    have hp := hpairs (src, dst) List.mem_cons_self
+    have hrest : ∀ q ∈ rest, q.1 ∈ qpus[i] ∧ q.2 ∈ qpus[j] ∧ q.2 ∈ commPorts[j] ∧ q.1 ≠ comm :=
+      fun q hq => hpairs q (List.mem_cons_of_mem _ hq)
+    simp only [teleportRegStraight, DistributedStraight.networkPlaced_castFinish]
+    exact DistributedStraight.networkPlaced_append
+      (teleportStraight_networkPlaced qpus topo commPorts src comm dst cursor i j hi hj hadj
+        hic hjc hp.1 hcomm hp.2.1 hcommc hp.2.2.1 hp.2.2.2)
+      (ih (cursor + 2) hrest)
+
+@[simp] theorem teleportStraight_realisticTSlots {n : Nat} (src a b : Wire) (cursor : Nat) :
+    (teleportStraight (n := n) src a b cursor).realisticTSlots = 0 := rfl
+
+@[simp] theorem teleportRegStraight_realisticTSlots {n : Nat} (comm : Wire)
+    (pairs : List (Wire × Wire)) (cursor : Nat) :
+    (teleportRegStraight (n := n) comm pairs cursor).realisticTSlots = 0 := by
+  induction pairs generalizing cursor with
+  | nil =>
+    simp [teleportRegStraight, DistributedStraight.realisticTSlots_castFinish,
+      DistributedStraight.realisticTSlots]
+  | cons p rest ih =>
+    rcases p with ⟨src, dst⟩
+    simp only [teleportRegStraight, DistributedStraight.realisticTSlots_castFinish,
+      DistributedStraight.realisticTSlots_append, teleportStraight_realisticTSlots, ih, Nat.zero_add]
+
+/-- Every single-qubit teleportation transmits at most `2` distinct cross-QPU classical bits
+(`1 ebit + 2 cbits`), regardless of how many local Pauli correction gates read each bit. -/
+theorem teleportStraight_crossQpuCbits_le {n : Nat} (qpus : QpuLayout) (src a b : Wire)
+    (cursor : Nat) (mo : Fin cursor → Option Nat) :
+    (teleportStraight (n := n) src a b cursor).crossQpuCbits qpus mo ≤ 2 := by
+  classical
+  let step : Option Nat → Option Nat → Nat → List (Nat × Nat) → List (Nat × Nat) :=
+    fun srcO dstO idx rest =>
+      match srcO, dstO with
+      | some sq, some dq => if sq ≠ dq then (idx, dq) :: rest else rest
+      | _, _ => rest
+  have hstep : ∀ (srcO dstO : Option Nat) (idx : Nat) (rest : List (Nat × Nat))
+      (S : Finset (Nat × Nat)),
+      (∀ dq, dstO = some dq → (idx, dq) ∈ S) →
+      (∀ x ∈ rest, x ∈ S) →
+      ∀ x ∈ step srcO dstO idx rest, x ∈ S := by
+    intro srcO dstO idx rest S hidx hrest x hx
+    unfold step at hx
+    cases srcO with
+    | none => exact hrest x hx
+    | some sq =>
+      cases dstO with
+      | none => exact hrest x hx
+      | some dq =>
+        dsimp only at hx
+        split_ifs at hx with hne
+        · rcases List.mem_cons.mp hx with rfl | hr
+          · exact hidx dq rfl
+          · exact hrest x hr
+        · exact hrest x hx
+  let S : Finset (Nat × Nat) :=
+    match wireOwner? qpus b with
+    | some dq => {(cursor + 1, dq), (cursor, dq)}
+    | none => ∅
+  have hsub : ∀ x ∈ (teleportStraight (n := n) src a b cursor).crossQpuMsgs qpus mo, x ∈ S := by
+    intro x hx
+    simp only [teleportStraight, DistributedStraight.crossQpuMsgs, gateOwner?, gateWires] at hx
+    have h0 : ∀ y ∈ ([] : List (Nat × Nat)), y ∈ S := by intro y hy; cases hy
+    exact hstep _ (wireOwner? qpus b) (cursor + 1) _ S (fun dq hdq => by simp [S, hdq])
+      (hstep _ (wireOwner? qpus b) cursor _ S (fun dq hdq => by simp [S, hdq])
+        (hstep _ (wireOwner? qpus b) cursor _ S (fun dq hdq => by simp [S, hdq])
+          (hstep _ (wireOwner? qpus b) cursor ([] : List (Nat × Nat)) S (fun dq hdq => by simp [S, hdq]) h0))) x hx
+  refine (DistributedStraight.crossQpuCbits_le_of_subset qpus mo _ S hsub).trans ?_
+  dsimp only [S]
+  cases wireOwner? qpus b with
+  | none => simp
+  | some dq => exact (Finset.card_insert_le _ _).trans (by simp)
+
+theorem teleportRegStraight_crossQpuCbits_le {n : Nat} (qpus : QpuLayout) (comm : Wire)
+    (pairs : List (Wire × Wire)) (cursor : Nat) (mo : Fin cursor → Option Nat) :
+    (teleportRegStraight (n := n) comm pairs cursor).crossQpuCbits qpus mo ≤ 2 * pairs.length := by
+  induction pairs generalizing cursor with
+  | nil =>
+      rw [teleportRegStraight, DistributedStraight.crossQpuCbits_castFinish]
+      exact Nat.zero_le _
+  | cons p rest ih =>
+      rcases p with ⟨src, dst⟩
+      simp only [teleportRegStraight, DistributedStraight.crossQpuCbits_castFinish, List.length_cons]
+      have h1 := DistributedStraight.crossQpuCbits_append_le qpus mo
+        (teleportStraight (n := n) src comm dst cursor)
+        (teleportRegStraight (n := n) comm rest (cursor + 2))
+      have h2 := teleportStraight_crossQpuCbits_le (n := n) qpus src comm dst cursor mo
+      have h3 := ih (cursor + 2)
+        (DistributedStraight.recordOwners qpus mo (teleportStraight (n := n) src comm dst cursor))
+      omega
+
 end ShorECDLP.NaiveDistributed

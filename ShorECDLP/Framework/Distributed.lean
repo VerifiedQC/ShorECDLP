@@ -208,6 +208,73 @@ theorem eprKraus_tt_of_clean (a b : Wire) (ψ : State)
 /-- A multi-QPU layout assigns a list of local physical wires to each QPU. -/
 abbrev QpuLayout := List (List Wire)
 
+/-- Total allocated physical qubits across all QPUs in the layout. -/
+def totalQubits (qpus : QpuLayout) : Nat := qpus.flatten.length
+
+/-- First-order physical interconnect topology restricting which QPU pairs may
+directly generate cross-QPU EPR pairs. -/
+inductive InterconnectTopology where
+  /-- Full optical-switch connectivity between any two distinct QPUs. -/
+  | allToAll
+  /-- Nearest-neighbor ring interconnect (`i` adjacent to `(i + 1) % n`). -/
+  | ring
+  /-- Nearest-neighbor 2D grid (`rows × cols = numQpus`, row-major indexing). -/
+  | grid2D (rows cols : Nat)
+  deriving DecidableEq, Repr
+
+/-- Decidable adjacency relation for `InterconnectTopology` on `numQpus` nodes. -/
+def InterconnectTopology.adjacent : InterconnectTopology → Nat → Nat → Nat → Bool
+  | .allToAll, _, i, j => i != j
+  | .ring, n, i, j =>
+      decide (0 < n) && i != j && ((i + 1) % n == j || (j + 1) % n == i)
+  | .grid2D rows cols, n, i, j =>
+      decide (rows * cols = n) && decide (0 < cols) && i != j &&
+        let ri := i / cols
+        let ci := i % cols
+        let rj := j / cols
+        let cj := j % cols
+        (ri == rj && (ci + 1 == cj || cj + 1 == ci)) ||
+        (ci == cj && (ri + 1 == rj || rj + 1 == ri))
+
+theorem InterconnectTopology.adjacent_ne (topo : InterconnectTopology) (n i j : Nat)
+    (h : topo.adjacent n i j = true) : i ≠ j := by
+  cases topo with
+  | allToAll => simpa [InterconnectTopology.adjacent] using h
+  | ring =>
+      simp only [InterconnectTopology.adjacent, Bool.and_eq_true, bne_iff_ne] at h
+      exact h.1.2
+  | grid2D rows cols =>
+      simp only [InterconnectTopology.adjacent, Bool.and_eq_true, bne_iff_ne] at h
+      exact h.1.2
+
+theorem InterconnectTopology.adjacent_symm (topo : InterconnectTopology) (n i j : Nat) :
+    topo.adjacent n i j = topo.adjacent n j i := by
+  apply Bool.eq_iff_iff.mpr
+  cases topo with
+  | allToAll =>
+      simp only [InterconnectTopology.adjacent, bne_iff_ne]
+      exact ne_comm
+  | ring =>
+      simp only [InterconnectTopology.adjacent, Bool.and_eq_true, Bool.or_eq_true,
+        decide_eq_true_eq, bne_iff_ne, beq_iff_eq]
+      constructor <;> rintro ⟨⟨h0, hne⟩, h1 | h2⟩
+      · exact ⟨⟨h0, hne.symm⟩, Or.inr h1⟩
+      · exact ⟨⟨h0, hne.symm⟩, Or.inl h2⟩
+      · exact ⟨⟨h0, hne.symm⟩, Or.inr h1⟩
+      · exact ⟨⟨h0, hne.symm⟩, Or.inl h2⟩
+  | grid2D rows cols =>
+      simp only [InterconnectTopology.adjacent, Bool.and_eq_true, Bool.or_eq_true,
+        decide_eq_true_eq, bne_iff_ne, beq_iff_eq]
+      constructor <;> rintro ⟨⟨⟨h0, h1⟩, hne⟩, ⟨hr, hc1 | hc2⟩ | ⟨hc, hr1 | hr2⟩⟩
+      · exact ⟨⟨⟨h0, h1⟩, hne.symm⟩, Or.inl ⟨hr.symm, Or.inr hc1⟩⟩
+      · exact ⟨⟨⟨h0, h1⟩, hne.symm⟩, Or.inl ⟨hr.symm, Or.inl hc2⟩⟩
+      · exact ⟨⟨⟨h0, h1⟩, hne.symm⟩, Or.inr ⟨hc.symm, Or.inr hr1⟩⟩
+      · exact ⟨⟨⟨h0, h1⟩, hne.symm⟩, Or.inr ⟨hc.symm, Or.inl hr2⟩⟩
+      · exact ⟨⟨⟨h0, h1⟩, hne.symm⟩, Or.inl ⟨hr.symm, Or.inr hc1⟩⟩
+      · exact ⟨⟨⟨h0, h1⟩, hne.symm⟩, Or.inl ⟨hr.symm, Or.inl hc2⟩⟩
+      · exact ⟨⟨⟨h0, h1⟩, hne.symm⟩, Or.inr ⟨hc.symm, Or.inr hr1⟩⟩
+      · exact ⟨⟨⟨h0, h1⟩, hne.symm⟩, Or.inr ⟨hc.symm, Or.inl hr2⟩⟩
+
 /-- Maximum number of physical qubits hosted on any single QPU in the layout. -/
 def peakQubits : QpuLayout → Nat
   | [] => 0
@@ -515,6 +582,51 @@ theorem Placed.wellFormed {qpus : QpuLayout} {dc : DistributedCircuit}
     obtain ⟨⟨i, j, hij, ha, hb⟩, hnext⟩ := h
     exact ⟨nodup_flatten_disjoint hnd hij ha hb, ih hnext⟩
 
+/-- A distributed circuit is placed on `qpus` under interconnect topology `topo` and
+per-QPU communication ports `commPorts` when every unitary gate acts strictly within
+a single QPU, every measurement targets a wire in the layout, and every `epr` bridges
+two topologically adjacent distinct QPUs using their dedicated communication port wires. -/
+def NetworkPlaced (qpus : QpuLayout) (topo : InterconnectTopology) (commPorts : QpuLayout) :
+    DistributedCircuit → Prop
+  | .done => True
+  | .unitary gs next =>
+      (∀ g ∈ gs, g.WellFormed ∧ ∃ ws ∈ qpus, ∀ w ∈ gateWires g, w ∈ ws) ∧
+        NetworkPlaced qpus topo commPorts next
+  | .xMeasureReset w f t =>
+      w ∈ qpus.flatten ∧ NetworkPlaced qpus topo commPorts f ∧
+        NetworkPlaced qpus topo commPorts t
+  | .epr a b next =>
+      (∃ i j : Fin qpus.length,
+        topo.adjacent qpus.length i.val j.val = true ∧
+        ∃ hi : i.val < commPorts.length, ∃ hj : j.val < commPorts.length,
+          a ∈ commPorts[i.val]'hi ∧ b ∈ commPorts[j.val]'hj) ∧
+        NetworkPlaced qpus topo commPorts next
+
+/-- Network placement implies base QPU placement whenever `commPorts[i] ⊆ qpus[i]`. -/
+theorem NetworkPlaced.placed {qpus : QpuLayout} {topo : InterconnectTopology}
+    {commPorts : QpuLayout} {dc : DistributedCircuit}
+    (hsub : ∀ (i : Fin qpus.length) (hi : i.val < commPorts.length),
+      commPorts[i.val]'hi ⊆ qpus[i])
+    (h : dc.NetworkPlaced qpus topo commPorts) : dc.Placed qpus := by
+  induction dc with
+  | done => trivial
+  | unitary gs next ih => exact ⟨h.1, ih h.2⟩
+  | xMeasureReset _ _ _ ihf iht => exact ⟨h.1, ihf h.2.1, iht h.2.2⟩
+  | epr _ _ _ ih =>
+      obtain ⟨⟨i, j, hadj, hi, hj, ha, hb⟩, hnext⟩ := h
+      have hne : i ≠ j := fun heq =>
+        topo.adjacent_ne qpus.length i.val j.val hadj (congrArg Fin.val heq)
+      exact ⟨⟨i, j, hne, hsub i hi ha, hsub j hj hb⟩, ih hnext⟩
+
+/-- Any distributed circuit network-placed on a duplicate-free QPU layout is well formed. -/
+theorem NetworkPlaced.wellFormed {qpus : QpuLayout} {topo : InterconnectTopology}
+    {commPorts : QpuLayout} {dc : DistributedCircuit}
+    (hnd : qpus.flatten.Nodup)
+    (hsub : ∀ (i : Fin qpus.length) (hi : i.val < commPorts.length),
+      commPorts[i.val]'hi ⊆ qpus[i])
+    (h : dc.NetworkPlaced qpus topo commPorts) : dc.WellFormed :=
+  (h.placed hsub).wellFormed hnd
+
 /-! ## Resource counters -/
 
 /-- Worst-path naive T-count (EPR pairs are counted separately by `entanglementCount`). -/
@@ -523,6 +635,13 @@ def tCount : DistributedCircuit → Nat
   | .unitary circuit next => ShorECDLP.tCount circuit + tCount next
   | .xMeasureReset _ onFalse onTrue => max (tCount onFalse) (tCount onTrue)
   | .epr _ _ next => tCount next
+
+/-- Worst-path realistic Clifford-free, rotation-synthesis-aware T-count. -/
+def realisticTCount : DistributedCircuit → Nat
+  | .done => 0
+  | .unitary circuit next => ShorECDLP.realisticTCount circuit + realisticTCount next
+  | .xMeasureReset _ onFalse onTrue => max (realisticTCount onFalse) (realisticTCount onTrue)
+  | .epr _ _ next => realisticTCount next
 
 /-- Worst-path total primitive unitary gate count. -/
 def allGateCount : DistributedCircuit → Nat
@@ -648,6 +767,28 @@ theorem toffoliCount_mul_seven_le (dc : DistributedCircuit) :
     simpa only [toffoliCount, tCount, Nat.mul_add] using Nat.add_le_add hg ih
   | xMeasureReset _ _ _ ihf iht =>
     simp only [toffoliCount, tCount]
+    omega
+  | epr _ _ _ ih =>
+    exact ih
+
+private theorem list_toffoli_realistic_cost (gs : Circuit) :
+    7 * (gs.map fun g => match g with | .CCX _ _ _ => 1 | _ => 0).sum ≤
+      ShorECDLP.realisticTCount gs := by
+  induction gs with
+  | nil => simp [ShorECDLP.realisticTCount]
+  | cons g gs ih =>
+    cases g <;> simp_all [List.map_cons, List.sum_cons, realisticTCount_cons, realisticTCost] <;> omega
+
+/-- Worst-path Toffoli count is bounded by one seventh of the realistic T model. -/
+theorem toffoliCount_mul_seven_le_realisticTCount (dc : DistributedCircuit) :
+    7 * dc.toffoliCount ≤ dc.realisticTCount := by
+  induction dc with
+  | done => simp [toffoliCount, realisticTCount]
+  | unitary gs next ih =>
+    have hg := list_toffoli_realistic_cost gs
+    simpa only [toffoliCount, realisticTCount, Nat.mul_add] using Nat.add_le_add hg ih
+  | xMeasureReset _ _ _ ihf iht =>
+    simp only [toffoliCount, realisticTCount]
     omega
   | epr _ _ _ ih =>
     exact ih

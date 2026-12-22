@@ -1,1 +1,6 @@
 ShorECDLP.qubitCount
+ShorECDLP.realisticTCost_adjoint
+ShorECDLP.realisticTCost_le_tCost_add_phase
+ShorECDLP.realisticTCost_le_tCost_of_le_three
+ShorECDLP.realisticTCount_adjoint
+ShorECDLP.realisticTCount_append

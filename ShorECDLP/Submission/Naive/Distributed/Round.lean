@@ -78,6 +78,15 @@ theorem distConstantGateProgram_instantiate {n : Nat} (gs : List (TemplateGate n
     simp only [distConstantGateProgram, DistributedStraight.tSlots, ih, templateT,
       List.map_cons, List.sum_cons, hslot]
 
+@[simp] theorem distConstantGateProgram_crossQpuCbits {n : Nat} (qpus : QpuLayout)
+    (gs : List (TemplateGate n)) (cursor : Nat) (mo : Fin cursor → Option Nat) :
+    (distConstantGateProgram gs cursor).crossQpuCbits qpus mo = 0 := by
+  have h : (distConstantGateProgram gs cursor).crossQpuMsgs qpus mo = [] := by
+    induction gs with
+    | nil => rfl
+    | cons _ _ ih => exact ih
+  simp [DistributedStraight.crossQpuCbits, h]
+
 theorem distConstantGateProgram_placed {n : Nat} (qpus : QpuLayout) (q : List Wire)
     (hq : q ∈ qpus) (gs : List (TemplateGate n)) (cursor : Nat)
     (hg : ∀ g ∈ gs, g.WellFormed ∧ ∀ w ∈ gateWires (templateSlotGate g), w ∈ q) :
@@ -145,6 +154,21 @@ theorem distObserveWires_instantiate {n : Nat} (ws : List Wire) (cursor : Nat)
     simp only [distObserveWires, DistributedStraight.tSlots,
       DistributedStraight.tSlots_castFinish, templateSlotGate, tCost, Nat.zero_add, ih]
 
+@[simp] theorem distObserveWires_crossQpuCbits {n : Nat} (qpus : QpuLayout)
+    (ws : List Wire) (cursor : Nat) (mo : Fin cursor → Option Nat) :
+    (distObserveWires (n := n) ws cursor).crossQpuCbits qpus mo = 0 := by
+  have h : ∀ (ws : List Wire) (c : Nat) (m : Fin c → Option Nat),
+      (distObserveWires (n := n) ws c).crossQpuMsgs qpus m = [] := by
+    intro ws
+    induction ws with
+    | nil => intro c m; simp [distObserveWires, DistributedStraight.crossQpuMsgs_castFinish, DistributedStraight.crossQpuMsgs]
+    | cons w ws ih =>
+      intro c m
+      simp only [distObserveWires, DistributedStraight.crossQpuMsgs, Fin.lastCases_last,
+        gateOwner?, gateWires, DistributedStraight.crossQpuMsgs_castFinish, ih]
+      cases wireOwner? qpus w <;> simp
+  simp [DistributedStraight.crossQpuCbits, h]
+
 theorem distObserveWires_placed {n : Nat} (qpus : QpuLayout) (q : List Wire)
     (hq : q ∈ qpus) (ws : List Wire) (cursor : Nat) (hws : ∀ w ∈ ws, w ∈ q) :
     (distObserveWires (n := n) ws cursor).Placed qpus := by
@@ -202,6 +226,20 @@ theorem distResetWireProgram_instantiate {n : Nat} (ws : List Wire) (cursor : Na
   | cons w ws ih =>
     simp only [distResetWireProgram, DistributedStraight.eprSlots,
       DistributedStraight.eprSlots_castFinish, ih]
+
+@[simp] theorem distResetWireProgram_crossQpuCbits {n : Nat} (qpus : QpuLayout)
+    (ws : List Wire) (cursor : Nat) (mo : Fin cursor → Option Nat) :
+    (distResetWireProgram (n := n) ws cursor).crossQpuCbits qpus mo = 0 := by
+  have h : ∀ (ws : List Wire) (c : Nat) (m : Fin c → Option Nat),
+      (distResetWireProgram (n := n) ws c).crossQpuMsgs qpus m = [] := by
+    intro ws
+    induction ws with
+    | nil => intro c m; simp [distResetWireProgram, DistributedStraight.crossQpuMsgs_castFinish, DistributedStraight.crossQpuMsgs]
+    | cons w ws ih =>
+      intro c m
+      simp only [distResetWireProgram, DistributedStraight.crossQpuMsgs,
+        DistributedStraight.crossQpuMsgs_castFinish, ih]
+  simp [DistributedStraight.crossQpuCbits, h]
 
 @[simp] theorem distResetWireProgram_tSlots {n : Nat} (ws : List Wire) (cursor : Nat) :
     (distResetWireProgram (n := n) ws cursor).tSlots = 0 := by
@@ -845,6 +883,430 @@ theorem distributedRoundProgram_tSlots (cursor : Nat) :
     tCount_iqft, hba, hbb, remoteAReg_length, remoteBReg_length,
     gPowerRows, qPowerRows, List.length_ofFn]
   norm_num
+
+/-- One round satisfies `NetworkPlaced` on the 3-QPU ring with dedicated communication ports. -/
+theorem distributedRoundProgram_networkPlaced (cursor : Nat) :
+    (distributedRoundProgram cursor).NetworkPlaced
+      distributedQpus .ring distributedCommPorts := by
+  unfold distributedRoundProgram distributedRoundProgramRaw
+  rw [DistributedStraight.networkPlaced_castFinish]
+  have h0 : oracleQpu ∈ distributedQpus := mem_oracleQpu_distributedQpus
+  have h1 : aQpu ∈ distributedQpus := mem_aQpu_distributedQpus
+  have h2 : bQpu ∈ distributedQpus := mem_bQpu_distributedQpus
+  have hha : (distConstantGateProgram remoteHadamardAGates cursor).NetworkPlaced
+      distributedQpus .ring distributedCommPorts :=
+    DistributedStraight.networkPlaced_of_placed_of_eprSlots_zero
+      (distConstantGateProgram_placed distributedQpus aQpu h1 _ _
+        (literalCircuit_placed_spec _ _ (fun g hg => by obtain ⟨w, _, rfl⟩ := List.mem_map.mp hg; trivial)
+          (Arithmetic.usesOnly_mono (hadamards_usesOnly remoteAReg) (fun w hw => by
+            have h := (mem_remoteAReg w).mp hw
+            exact (mem_aQpu w).mpr ⟨h.1, h.2.trans (by decide)⟩))))
+      (distConstantGateProgram_eprSlots _ _)
+  have hhb : (distConstantGateProgram remoteHadamardBGates cursor).NetworkPlaced
+      distributedQpus .ring distributedCommPorts :=
+    DistributedStraight.networkPlaced_of_placed_of_eprSlots_zero
+      (distConstantGateProgram_placed distributedQpus bQpu h2 _ _
+        (literalCircuit_placed_spec _ _ (fun g hg => by obtain ⟨w, _, rfl⟩ := List.mem_map.mp hg; trivial)
+          (Arithmetic.usesOnly_mono (hadamards_usesOnly remoteBReg) (fun w hw => by
+            have h := (mem_remoteBReg w).mp hw
+            exact (mem_bQpu w).mpr ⟨h.1, h.2.trans (by decide)⟩))))
+      (distConstantGateProgram_eprSlots _ _)
+  have ht1 : (teleportRegStraight (n := 512) comm1 (remoteAReg.zip bitcoinAReg) cursor).NetworkPlaced
+      distributedQpus .ring distributedCommPorts := by
+    apply teleportRegStraight_networkPlaced distributedQpus .ring distributedCommPorts
+      comm1 (remoteAReg.zip bitcoinAReg) cursor 1 0
+      (by rw [distributedQpus_length]; omega) (by rw [distributedQpus_length]; omega)
+      (by rw [distributedQpus_length]; decide)
+      (by rw [distributedCommPorts_length]; omega) (by rw [distributedCommPorts_length]; omega)
+      (by rw [distributedQpus_get_1]; exact comm1_mem_aQpu)
+      (by simp [distributedCommPorts, aCommPorts])
+    intro p hp
+    have hmem := List.of_mem_zip hp
+    have h1' : 206624 ≤ (p.1 : Nat) ∧ (p.1 : Nat) < 206880 := (mem_remoteAReg p.1).mp hmem.1
+    have h2' : (p.2 : Nat) < 256 := (mem_bitcoinAReg p.2).mp hmem.2
+    rw [distributedQpus_get_1, distributedQpus_get_0]
+    exact ⟨(mem_aQpu p.1).mpr ⟨h1'.1, h1'.2.trans (by decide)⟩,
+      (mem_oracleQpu p.2).mpr (h2'.trans (by decide)),
+      by simp [distributedCommPorts, oracleCommPorts, hmem.2],
+      by intro heq; rw [heq] at h1'; simp [comm1] at h1'⟩
+  have ht2 : ∀ c, (teleportRegStraight (n := 512) comm2 (remoteBReg.zip bitcoinBReg) c).NetworkPlaced
+      distributedQpus .ring distributedCommPorts := by
+    intro c
+    apply teleportRegStraight_networkPlaced distributedQpus .ring distributedCommPorts
+      comm2 (remoteBReg.zip bitcoinBReg) c 2 0
+      (by rw [distributedQpus_length]; omega) (by rw [distributedQpus_length]; omega)
+      (by rw [distributedQpus_length]; decide)
+      (by rw [distributedCommPorts_length]; omega) (by rw [distributedCommPorts_length]; omega)
+      (by rw [distributedQpus_get_2]; exact comm2_mem_bQpu)
+      (by simp [distributedCommPorts, bCommPorts])
+    intro p hp
+    have hmem := List.of_mem_zip hp
+    have h1' : 206882 ≤ (p.1 : Nat) ∧ (p.1 : Nat) < 207138 := (mem_remoteBReg p.1).mp hmem.1
+    have h2' : 256 ≤ (p.2 : Nat) ∧ (p.2 : Nat) < 512 := (mem_bitcoinBReg p.2).mp hmem.2
+    rw [distributedQpus_get_2, distributedQpus_get_0]
+    exact ⟨(mem_bQpu p.1).mpr ⟨h1'.1, h1'.2.trans (by decide)⟩,
+      (mem_oracleQpu p.2).mpr (h2'.2.trans (by decide)),
+      by simp [distributedCommPorts, oracleCommPorts, hmem.2],
+      by intro heq; rw [heq] at h1'; simp [comm2] at h1'⟩
+  have hor : ∀ c, (distConstantGateProgram oracleGates c).NetworkPlaced
+      distributedQpus .ring distributedCommPorts := fun c =>
+    DistributedStraight.networkPlaced_of_placed_of_eprSlots_zero
+      (distConstantGateProgram_placed distributedQpus oracleQpu h0 oracleGates c oracleGates_placed_spec)
+      (distConstantGateProgram_eprSlots _ _)
+  have ht3 : ∀ c, (teleportRegStraight (n := 512) comm0 (bitcoinAReg.zip remoteAReg) c).NetworkPlaced
+      distributedQpus .ring distributedCommPorts := by
+    intro c
+    apply teleportRegStraight_networkPlaced distributedQpus .ring distributedCommPorts
+      comm0 (bitcoinAReg.zip remoteAReg) c 0 1
+      (by rw [distributedQpus_length]; omega) (by rw [distributedQpus_length]; omega)
+      (by rw [distributedQpus_length]; decide)
+      (by rw [distributedCommPorts_length]; omega) (by rw [distributedCommPorts_length]; omega)
+      (by rw [distributedQpus_get_0]; exact comm0_mem_oracleQpu)
+      (by simp [distributedCommPorts, oracleCommPorts])
+    intro p hp
+    have hmem := List.of_mem_zip hp
+    have h1' : (p.1 : Nat) < 256 := (mem_bitcoinAReg p.1).mp hmem.1
+    have h2' : 206624 ≤ (p.2 : Nat) ∧ (p.2 : Nat) < 206880 := (mem_remoteAReg p.2).mp hmem.2
+    rw [distributedQpus_get_0, distributedQpus_get_1]
+    exact ⟨(mem_oracleQpu p.1).mpr (h1'.trans (by decide)),
+      (mem_aQpu p.2).mpr ⟨h2'.1, h2'.2.trans (by decide)⟩,
+      by simp [distributedCommPorts, aCommPorts, hmem.2],
+      by intro heq; rw [heq] at h1'; simp [comm0] at h1'⟩
+  have ht4 : ∀ c, (teleportRegStraight (n := 512) comm0 (bitcoinBReg.zip remoteBReg) c).NetworkPlaced
+      distributedQpus .ring distributedCommPorts := by
+    intro c
+    apply teleportRegStraight_networkPlaced distributedQpus .ring distributedCommPorts
+      comm0 (bitcoinBReg.zip remoteBReg) c 0 2
+      (by rw [distributedQpus_length]; omega) (by rw [distributedQpus_length]; omega)
+      (by rw [distributedQpus_length]; decide)
+      (by rw [distributedCommPorts_length]; omega) (by rw [distributedCommPorts_length]; omega)
+      (by rw [distributedQpus_get_0]; exact comm0_mem_oracleQpu)
+      (by simp [distributedCommPorts, oracleCommPorts])
+    intro p hp
+    have hmem := List.of_mem_zip hp
+    have h1' : 256 ≤ (p.1 : Nat) ∧ (p.1 : Nat) < 512 := (mem_bitcoinBReg p.1).mp hmem.1
+    have h2' : 206882 ≤ (p.2 : Nat) ∧ (p.2 : Nat) < 207138 := (mem_remoteBReg p.2).mp hmem.2
+    rw [distributedQpus_get_0, distributedQpus_get_2]
+    exact ⟨(mem_oracleQpu p.1).mpr (h1'.2.trans (by decide)),
+      (mem_bQpu p.2).mpr ⟨h2'.1, h2'.2.trans (by decide)⟩,
+      by simp [distributedCommPorts, bCommPorts, hmem.2],
+      by intro heq; rw [heq] at h1'; simp [comm0] at h1'⟩
+  have hqa : ∀ c, (distConstantGateProgram remoteIqftAGates c).NetworkPlaced
+      distributedQpus .ring distributedCommPorts := fun c =>
+    DistributedStraight.networkPlaced_of_placed_of_eprSlots_zero
+      (distConstantGateProgram_placed distributedQpus aQpu h1 _ _
+        (literalCircuit_placed_spec _ _
+          (iqft_wellFormed remoteAReg remoteQFTAncA remoteQFTAncA_not_mem_remoteAReg remoteAReg_nodup)
+          (Arithmetic.usesOnly_mono (iqft_usesOnly remoteAReg remoteQFTAncA) (fun w hw => by
+            simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hw
+            rcases hw with hw | rfl
+            · have h := (mem_remoteAReg w).mp hw; exact (mem_aQpu w).mpr ⟨h.1, h.2.trans (by decide)⟩
+            · exact remoteQFTAncA_mem_aQpu))))
+      (distConstantGateProgram_eprSlots _ _)
+  have hqb : ∀ c, (distConstantGateProgram remoteIqftBGates c).NetworkPlaced
+      distributedQpus .ring distributedCommPorts := fun c =>
+    DistributedStraight.networkPlaced_of_placed_of_eprSlots_zero
+      (distConstantGateProgram_placed distributedQpus bQpu h2 _ _
+        (literalCircuit_placed_spec _ _
+          (iqft_wellFormed remoteBReg remoteQFTAncB remoteQFTAncB_not_mem_remoteBReg remoteBReg_nodup)
+          (Arithmetic.usesOnly_mono (iqft_usesOnly remoteBReg remoteQFTAncB) (fun w hw => by
+            simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hw
+            rcases hw with hw | rfl
+            · have h := (mem_remoteBReg w).mp hw; exact (mem_bQpu w).mpr ⟨h.1, h.2.trans (by decide)⟩
+            · exact remoteQFTAncB_mem_bQpu))))
+      (distConstantGateProgram_eprSlots _ _)
+  have hoa : ∀ c, (distObserveWires (n := 512) remoteAReg c).NetworkPlaced
+      distributedQpus .ring distributedCommPorts := fun c =>
+    DistributedStraight.networkPlaced_of_placed_of_eprSlots_zero
+      (distObserveWires_placed distributedQpus aQpu h1 remoteAReg c (fun w hw => by
+        have h := (mem_remoteAReg w).mp hw; exact (mem_aQpu w).mpr ⟨h.1, h.2.trans (by decide)⟩))
+      (distObserveWires_eprSlots _ _)
+  have hob : ∀ c, (distObserveWires (n := 512) remoteBReg c).NetworkPlaced
+      distributedQpus .ring distributedCommPorts := fun c =>
+    DistributedStraight.networkPlaced_of_placed_of_eprSlots_zero
+      (distObserveWires_placed distributedQpus bQpu h2 remoteBReg c (fun w hw => by
+        have h := (mem_remoteBReg w).mp hw; exact (mem_bQpu w).mpr ⟨h.1, h.2.trans (by decide)⟩))
+      (distObserveWires_eprSlots _ _)
+  have hrst : ∀ c, (distResetWireProgram (n := 512) allDistributedWires c).NetworkPlaced
+      distributedQpus .ring distributedCommPorts := fun c =>
+    DistributedStraight.networkPlaced_of_placed_of_eprSlots_zero
+      (distResetWireProgram_placed distributedQpus allDistributedWires c (fun w hw => by
+        rw [distributedQpus_flatten]; exact hw))
+      (distResetWireProgram_eprSlots _ _)
+  exact DistributedStraight.networkPlaced_append hha <|
+    DistributedStraight.networkPlaced_append hhb <|
+    DistributedStraight.networkPlaced_append ht1 <|
+    DistributedStraight.networkPlaced_append (ht2 _) <|
+    DistributedStraight.networkPlaced_append (hor _) <|
+    DistributedStraight.networkPlaced_append (ht3 _) <|
+    DistributedStraight.networkPlaced_append (ht4 _) <|
+    DistributedStraight.networkPlaced_append (hqa _) <|
+    DistributedStraight.networkPlaced_append (hqb _) <|
+    DistributedStraight.networkPlaced_append (hoa _) <|
+    DistributedStraight.networkPlaced_append (hob _) (hrst _)
+
+/-- One round transmits at most `2,048` distinct cross-QPU classical bits (`2` per teleported qubit). -/
+theorem distributedRoundProgram_crossQpuCbits_le (cursor : Nat) (mo : Fin cursor → Option Nat) :
+    (distributedRoundProgram cursor).crossQpuCbits distributedQpus mo ≤ 2048 := by
+  unfold distributedRoundProgram distributedRoundProgramRaw
+  rw [DistributedStraight.crossQpuCbits_castFinish]
+  have hba : bitcoinAReg.length = 256 := by simp [bitcoinAReg]
+  have hbb : bitcoinBReg.length = 256 := by simp [bitcoinBReg]
+  have hzip1 : (remoteAReg.zip bitcoinAReg).length = 256 := by simp [hba, remoteAReg_length]
+  have hzip2 : (remoteBReg.zip bitcoinBReg).length = 256 := by simp [hbb, remoteBReg_length]
+  have hzip3 : (bitcoinAReg.zip remoteAReg).length = 256 := by simp [hba, remoteAReg_length]
+  have hzip4 : (bitcoinBReg.zip remoteBReg).length = 256 := by simp [hbb, remoteBReg_length]
+  refine (DistributedStraight.crossQpuCbits_append_le distributedQpus mo _ _).trans ?_
+  rw [distConstantGateProgram_crossQpuCbits, Nat.zero_add]
+  refine (DistributedStraight.crossQpuCbits_append_le distributedQpus _ _ _).trans ?_
+  rw [distConstantGateProgram_crossQpuCbits, Nat.zero_add]
+  refine (DistributedStraight.crossQpuCbits_append_le distributedQpus _ _ _).trans ?_
+  refine (Nat.add_le_add ((teleportRegStraight_crossQpuCbits_le _ _ _ _ _).trans (show _ ≤ 512 by rw [hzip1])) ?_).trans (show 512 + 1536 ≤ 2048 by decide)
+  refine (DistributedStraight.crossQpuCbits_append_le distributedQpus _ _ _).trans ?_
+  refine (Nat.add_le_add ((teleportRegStraight_crossQpuCbits_le _ _ _ _ _).trans (show _ ≤ 512 by rw [hzip2])) ?_).trans (show 512 + 1024 ≤ 1536 by decide)
+  refine (DistributedStraight.crossQpuCbits_append_le distributedQpus _ _ _).trans ?_
+  rw [distConstantGateProgram_crossQpuCbits, Nat.zero_add]
+  refine (DistributedStraight.crossQpuCbits_append_le distributedQpus _ _ _).trans ?_
+  refine (Nat.add_le_add ((teleportRegStraight_crossQpuCbits_le _ _ _ _ _).trans (show _ ≤ 512 by rw [hzip3])) ?_).trans (show 512 + 512 ≤ 1024 by decide)
+  refine (DistributedStraight.crossQpuCbits_append_le distributedQpus _ _ _).trans ?_
+  refine (Nat.add_le_add ((teleportRegStraight_crossQpuCbits_le _ _ _ _ _).trans (show _ ≤ 512 by rw [hzip4])) ?_).trans (show 512 + 0 ≤ 512 by decide)
+  refine (DistributedStraight.crossQpuCbits_append_le distributedQpus _ _ _).trans ?_
+  rw [distConstantGateProgram_crossQpuCbits, Nat.zero_add]
+  refine (DistributedStraight.crossQpuCbits_append_le distributedQpus _ _ _).trans ?_
+  rw [distConstantGateProgram_crossQpuCbits, Nat.zero_add]
+  refine (DistributedStraight.crossQpuCbits_append_le distributedQpus _ _ _).trans ?_
+  rw [distObserveWires_crossQpuCbits, Nat.zero_add]
+  refine (DistributedStraight.crossQpuCbits_append_le distributedQpus _ _ _).trans ?_
+  rw [distObserveWires_crossQpuCbits, distResetWireProgram_crossQpuCbits]
+
+/-- Exact realistic T-cost of `qftPhaseLayer` of length `m` starting at angle index `k`. -/
+def qftLayerRealisticT : Nat → Nat → Nat
+  | 0, _ => 0
+  | m + 1, k => (14 + (if k ≤ 2 then 0 else if k = 3 then 1 else 3 * k)) + qftLayerRealisticT m (k + 1)
+
+/-- Exact realistic T-cost of `qftCoreMSB` on `m` wires. -/
+def qftCoreRealisticT : Nat → Nat
+  | 0 => 0
+  | m + 1 => qftLayerRealisticT m 2 + qftCoreRealisticT m
+
+theorem realisticTCount_iqft (r : List Wire) (anc : Wire) :
+    realisticTCount (iqft r anc) = qftCoreRealisticT r.length := by
+  have hlayer : ∀ (target : Wire) (cs : List Wire) (k : Nat),
+      realisticTCount (qftPhaseLayer target anc cs k) = qftLayerRealisticT cs.length k := by
+    intro target cs
+    induction cs with
+    | nil => intro k; rfl
+    | cons c cs ih =>
+      intro k
+      simp only [qftPhaseLayer, realisticTCount_append, cPhase, realisticTCount_cons,
+        realisticTCount_nil, realisticTCost, ih, qftLayerRealisticT, List.length_cons]
+      omega
+  have hcore : ∀ (ws : List Wire), realisticTCount (qftCoreMSB anc ws) = qftCoreRealisticT ws.length := by
+    intro ws
+    induction ws with
+    | nil => rfl
+    | cons w ws ih =>
+      simp only [qftCoreMSB, realisticTCount_append, realisticTCount_cons, realisticTCount_nil,
+        realisticTCost, Nat.zero_add, hlayer, ih, qftCoreRealisticT, List.length_cons]
+  have hbr : ∀ (ws : List Wire), realisticTCount (bitReverse ws) = 0 := by
+    intro ws
+    unfold bitReverse
+    have hgen : ∀ (ps : List (Wire × Wire)),
+        realisticTCount (ps.flatMap fun p => swap p.1 p.2) = 0 := by
+      intro ps
+      induction ps with
+      | nil => rfl
+      | cons p ps ih =>
+        rw [List.flatMap_cons, realisticTCount_append, ih, Nat.add_zero]
+        simp [swap, realisticTCount, realisticTCost]
+    exact hgen _
+  rw [iqft, realisticTCount_adjoint, qft, realisticTCount_append, qftCore, hcore,
+    List.length_reverse, hbr, Nat.add_zero]
+
+private theorem realisticTCount_eq_tCount_of_HPFree (c : Circuit) (h : Classical.HPFree c) :
+    realisticTCount c = tCount c := by
+  induction c with
+  | nil => rfl
+  | cons g gs ih =>
+    have hg : Classical.IsClassicalGate g := h g List.mem_cons_self
+    have hgs : Classical.HPFree gs := fun x hx => h x (List.mem_cons_of_mem _ hx)
+    have hcost : realisticTCost g = tCost g := by
+      cases g <;> simp [Classical.IsClassicalGate, realisticTCost, tCost] at hg ⊢
+    simp only [realisticTCount_cons, tCount_cons, hcost, ih hgs]
+
+private theorem qftLayerRealisticT_ge4 (m k : Nat) (hk : 4 ≤ k) :
+    2 * qftLayerRealisticT m k + 3 * m = m * (28 + 3 * (2 * k + m)) := by
+  induction m generalizing k with
+  | zero => simp [qftLayerRealisticT]
+  | succ m ih =>
+    have h1 : ¬ (k ≤ 2) := by omega
+    have h2 : k ≠ 3 := by omega
+    simp only [qftLayerRealisticT, h1, h2, ↓reduceIte]
+    have hrec := ih (k + 1) (by omega)
+    nlinarith
+
+private theorem qftLayerRealisticT_two (n : Nat) :
+    2 * qftLayerRealisticT (n + 2) 2 = 58 + n * (49 + 3 * n) := by
+  have h4 := qftLayerRealisticT_ge4 n 4 (by omega)
+  have hstep : qftLayerRealisticT (n + 2) 2 = 29 + qftLayerRealisticT n 4 := by
+    simp [qftLayerRealisticT]; omega
+  nlinarith
+
+private theorem qftCoreRealisticT_closed (n : Nat) :
+    12 * qftCoreRealisticT (n + 2) + 147 * n + 9 * n ^ 2 =
+      168 + 351 * n + 147 * n ^ 2 + 6 * n ^ 3 := by
+  induction n with
+  | zero =>
+    simp [qftCoreRealisticT, qftLayerRealisticT]
+  | succ n ih =>
+    have hstep : qftCoreRealisticT (n + 3) = qftLayerRealisticT (n + 2) 2 + qftCoreRealisticT (n + 2) := rfl
+    have hlay := qftLayerRealisticT_two n
+    nlinarith
+
+theorem distributedRoundNative_realisticTCount_le (Q : Point) :
+    (distributedRoundNative (readConstant naivePowerCoefficient Q)).realisticTCount ≤
+      343001531660844 := by
+  let read := readConstant naivePowerCoefficient Q
+  have hseq : ∀ (a b : DistributedCircuit),
+      (a.seq b).realisticTCount ≤ a.realisticTCount + b.realisticTCount := by
+    intro a b
+    induction a with
+    | done => simp [DistributedCircuit.seq, DistributedCircuit.realisticTCount]
+    | unitary gs next ih =>
+      simp only [DistributedCircuit.seq, DistributedCircuit.realisticTCount]; omega
+    | xMeasureReset _ _ _ ihf iht =>
+      simp only [DistributedCircuit.seq, DistributedCircuit.realisticTCount]; omega
+    | epr _ _ _ ih =>
+      simp only [DistributedCircuit.seq, DistributedCircuit.realisticTCount]; exact ih
+  have hgateNat : ∀ {m : Nat} (r : ConstantBit m → Bool) (gs : List (TemplateGate m)),
+      (DistributedCircuit.ofAdaptive (gateNative r gs)).realisticTCount =
+        realisticTCount (gs.flatMap (TemplateGate.instantiate r)) := by
+    intro m r gs
+    induction gs with
+    | nil => rfl
+    | cons g gs ih =>
+      simp only [gateNative, DistributedCircuit.ofAdaptive, DistributedCircuit.realisticTCount,
+        List.flatMap_cons, realisticTCount_append, ih]
+  have htel : ∀ (comm : Wire) (ps : List (Wire × Wire)),
+      (teleportRegNative comm ps).realisticTCount = 0 := by
+    intro comm ps
+    induction ps with
+    | nil => rfl
+    | cons p ps ih =>
+      rcases p with ⟨src, dst⟩
+      simp only [teleportRegNative]
+      have h1 := hseq (teleportStraightNative src comm dst) (teleportRegNative comm ps)
+      have h0 : (teleportStraightNative src comm dst).realisticTCount = 0 := by
+        simp [teleportStraightNative, DistributedCircuit.realisticTCount, realisticTCount, realisticTCost]
+      omega
+  have hobs : ∀ (ws : List Wire), (DistributedCircuit.ofAdaptive (zObserve ws)).realisticTCount = 0 := by
+    intro ws
+    induction ws with
+    | nil => rfl
+    | cons w ws ih =>
+      simp [zObserve, DistributedCircuit.ofAdaptive, DistributedCircuit.realisticTCount,
+        realisticTCount, realisticTCost, ih]
+  have hrst : ∀ (ws : List Wire), (DistributedCircuit.ofAdaptive (resetNative ws)).realisticTCount = 0 := by
+    intro ws
+    induction ws with
+    | nil => rfl
+    | cons w ws ih =>
+      simp [resetNative, DistributedCircuit.ofAdaptive, DistributedCircuit.realisticTCount, ih]
+  have hhad : ∀ (ws : List Wire), realisticTCount (PhaseEstimation.hadamards ws) = 0 := by
+    intro ws
+    induction ws with
+    | nil => rfl
+    | cons w ws ih => simpa [PhaseEstimation.hadamards, realisticTCount, realisticTCost] using ih
+  have hor_hp : Classical.HPFree (oracleGates.flatMap (TemplateGate.instantiate read)) := by
+    have hsm : ∀ (cs : List Wire) (ps : List Point),
+        Classical.HPFree (scalarMulCore bitcoinPointReg bitcoinWorkStart cs ps) := by
+      intro cs
+      induction cs with
+      | nil => intro ps; cases ps <;> simp [scalarMulCore, Classical.HPFree]
+      | cons c cs ih =>
+        intro ps
+        cases ps with
+        | nil => simp [scalarMulCore, Classical.HPFree]
+        | cons P ps =>
+          intro g hg
+          simp only [scalarMulCore, List.mem_append] at hg
+          rcases hg with h1 | h2
+          · exact controlledPointAdd_HPFree c bitcoinPointReg bitcoinWorkStart P g h1
+          · exact ih ps g h2
+    dsimp only [read]
+    rw [oracleGates, List.flatMap_append, scalarGates_source, scalarGates_source]
+    intro g hg
+    rcases List.mem_append.mp hg with h1 | h2
+    · exact hsm _ _ g h1
+    · exact hsm _ _ g h2
+  have hor_t : realisticTCount (oracleGates.flatMap (TemplateGate.instantiate read)) ≤
+      343001513781248 := by
+    rw [realisticTCount_eq_tCount_of_HPFree _ hor_hp]
+    have hle : ∀ {m : Nat} (r : ConstantBit m → Bool) (gs : List (TemplateGate m)),
+        tCount (gs.flatMap (TemplateGate.instantiate r)) ≤ templateT gs := by
+      intro m r gs
+      induction gs with
+      | nil => exact le_rfl
+      | cons g gs ih =>
+        simp only [List.flatMap_cons, tCount_append]
+        have h1 : tCount (g.instantiate r) ≤ tCost (slotGate g) := by
+          cases g with
+          | literal g => simp [TemplateGate.instantiate, slotGate]
+          | whenBit ref val g =>
+            simp only [TemplateGate.instantiate, slotGate]
+            split <;> simp
+        have h2 : templateT (g :: gs) = tCost (slotGate g) + templateT gs := rfl
+        omega
+    have hp : bitcoinPointReg.length = pointWidth := by simp [bitcoinPointReg, pointWidth]
+    have hba : bitcoinAReg.length = 256 := by simp [bitcoinAReg]
+    have hbb : bitcoinBReg.length = 256 := by simp [bitcoinBReg]
+    refine (hle read oracleGates).trans ?_
+    simp only [oracleGates, templateT_append, scalarGates_templateT _ _ hp, hba, hbb,
+      gPowerRows, qPowerRows, List.length_ofFn]
+    norm_num
+  have hqft256 : qftCoreRealisticT 256 = 8939798 := by
+    have h := qftCoreRealisticT_closed 254
+    rw [show (254 : Nat) + 2 = 256 from rfl] at h
+    omega
+  have hiqftA : (DistributedCircuit.ofAdaptive (gateNative read remoteIqftAGates)).realisticTCount = 8939798 := by
+    rw [hgateNat, remoteIqftAGates, literalGates_instantiate, realisticTCount_iqft,
+      remoteAReg_length, hqft256]
+  have hiqftB : (DistributedCircuit.ofAdaptive (gateNative read remoteIqftBGates)).realisticTCount = 8939798 := by
+    rw [hgateNat, remoteIqftBGates, literalGates_instantiate, realisticTCount_iqft,
+      remoteBReg_length, hqft256]
+  have hha : (DistributedCircuit.ofAdaptive (gateNative read remoteHadamardAGates)).realisticTCount = 0 := by
+    rw [hgateNat, remoteHadamardAGates, literalGates_instantiate, hhad]
+  have hhb : (DistributedCircuit.ofAdaptive (gateNative read remoteHadamardBGates)).realisticTCount = 0 := by
+    rw [hgateNat, remoteHadamardBGates, literalGates_instantiate, hhad]
+  have hor' : (DistributedCircuit.ofAdaptive (gateNative read oracleGates)).realisticTCount ≤
+      343001513781248 := by
+    rw [hgateNat]; exact hor_t
+  unfold distributedRoundNative
+  change ((DistributedCircuit.ofAdaptive (gateNative read remoteHadamardAGates)).seq _).realisticTCount ≤ _
+  refine (hseq _ _).trans ?_
+  rw [hha, Nat.zero_add]
+  refine (hseq _ _).trans ?_
+  rw [hhb, Nat.zero_add]
+  refine (hseq _ _).trans ?_
+  rw [htel, Nat.zero_add]
+  refine (hseq _ _).trans ?_
+  rw [htel, Nat.zero_add]
+  refine (hseq _ _).trans ?_
+  refine (Nat.add_le_add hor' (show _ ≤ 17879596 by
+    refine (hseq _ _).trans ?_
+    rw [htel, Nat.zero_add]
+    refine (hseq _ _).trans ?_
+    rw [htel, Nat.zero_add]
+    refine (hseq _ _).trans ?_
+    rw [hiqftA]
+    refine (Nat.add_le_add le_rfl (show _ ≤ 8939798 by
+      refine (hseq _ _).trans ?_
+      rw [hiqftB]
+      refine (Nat.add_le_add le_rfl (show _ ≤ 0 by
+        refine (hseq _ _).trans ?_
+        rw [hobs, Nat.zero_add]
+        refine (hseq _ _).trans ?_
+        rw [hobs, hrst])).trans (by omega))).trans (by omega))).trans (by omega)
 
 /-! ## Operational properties of one round -/
 

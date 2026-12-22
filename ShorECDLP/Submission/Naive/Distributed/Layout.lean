@@ -128,4 +128,76 @@ theorem distributedQpus_get_1 : distributedQpus[1]'(by rw [distributedQpus_lengt
 theorem distributedQpus_get_2 : distributedQpus[2]'(by rw [distributedQpus_length]; omega) = bQpu := by
   simp only [distributedQpus, List.getElem_cons_succ, List.getElem_cons_zero]
 
+/-- Every QPU in `distributedQpus` is non-empty. -/
+theorem distributedQpus_all_nonempty : ∀ ws ∈ distributedQpus, ws ≠ [] := by
+  intro ws hws
+  have h1 : oracleQpu.length = 206624 := by rw [oracleQpu, List.length_range]
+  have h2 : aQpu.length = 258 := by rw [aQpu, List.length_range']
+  have h3 : bQpu.length = 258 := by rw [bQpu, List.length_range']
+  simp only [distributedQpus, List.mem_cons, List.not_mem_nil, or_false] at hws
+  rcases hws with h | h | h
+  · rw [h]; intro he; have := congrArg List.length he; rw [h1] at this; exact absurd this (by decide)
+  · rw [h]; intro he; have := congrArg List.length he; rw [h2] at this; exact absurd this (by decide)
+  · rw [h]; intro he; have := congrArg List.length he; rw [h3] at this; exact absurd this (by decide)
+
+theorem distributedQpus_total : totalQubits distributedQpus = 207140 := by
+  rw [totalQubits, distributedQpus_flatten, allDistributedWires, List.length_range]
+
+/-- Communication ports on QPU 0: `comm0` plus the direct teleport target registers `bitcoinAReg ++ bitcoinBReg`. -/
+def oracleCommPorts : List Wire := comm0 :: (bitcoinAReg ++ bitcoinBReg)
+
+/-- Communication ports on QPU 1: `comm1` plus `remoteAReg`. -/
+def aCommPorts : List Wire := comm1 :: remoteAReg
+
+/-- Communication ports on QPU 2: `comm2` plus `remoteBReg`. -/
+def bCommPorts : List Wire := comm2 :: remoteBReg
+
+/-- Per-QPU dedicated communication port layout for the 3-QPU Naive baseline (`513, 257, 257`). -/
+def distributedCommPorts : QpuLayout := [oracleCommPorts, aCommPorts, bCommPorts]
+
+theorem distributedCommPorts_length : distributedCommPorts.length = 3 := rfl
+
+theorem distributedCommPorts_peak : peakQubits distributedCommPorts = 513 := by
+  have hba : bitcoinAReg.length = 256 := by rw [bitcoinAReg, List.length_range']
+  have hbb : bitcoinBReg.length = 256 := by rw [bitcoinBReg, List.length_range']
+  simp only [distributedCommPorts, peakQubits, oracleCommPorts, aCommPorts, bCommPorts,
+    List.length_cons, List.length_append, hba, hbb, remoteAReg_length, remoteBReg_length]
+  omega
+
+theorem distributedCommPorts_subset :
+    ∀ i : Fin distributedQpus.length,
+      distributedCommPorts[i.val]'(by rw [distributedCommPorts_length, ← distributedQpus_length]; exact i.isLt) ⊆
+        distributedQpus[i] := by
+  intro ⟨iv, hiv⟩
+  have hiv3 : iv < 3 := by simpa [distributedQpus_length] using hiv
+  match iv, hiv3 with
+  | 0, _ =>
+    intro w hw
+    change w ∈ distributedQpus[0]'hiv
+    rw [distributedQpus_get_0]
+    simp only [distributedCommPorts, List.getElem_cons_zero, oracleCommPorts,
+      List.mem_cons, List.mem_append] at hw
+    rcases hw with rfl | h | h
+    · exact comm0_mem_oracleQpu
+    · have h' := (mem_bitcoinAReg w).mp h; exact (mem_oracleQpu w).mpr (by dsimp only [Wire] at h' ⊢; omega)
+    · have h' := (mem_bitcoinBReg w).mp h; exact (mem_oracleQpu w).mpr (by dsimp only [Wire] at h' ⊢; omega)
+  | 1, _ =>
+    intro w hw
+    change w ∈ distributedQpus[1]'hiv
+    rw [distributedQpus_get_1]
+    simp only [distributedCommPorts, List.getElem_cons_succ, List.getElem_cons_zero, aCommPorts,
+      List.mem_cons] at hw
+    rcases hw with rfl | h
+    · exact comm1_mem_aQpu
+    · have h' := (mem_remoteAReg w).mp h; exact (mem_aQpu w).mpr (by dsimp only [Wire] at h' ⊢; omega)
+  | 2, _ =>
+    intro w hw
+    change w ∈ distributedQpus[2]'hiv
+    rw [distributedQpus_get_2]
+    simp only [distributedCommPorts, List.getElem_cons_succ, List.getElem_cons_zero, bCommPorts,
+      List.mem_cons] at hw
+    rcases hw with rfl | h
+    · exact comm2_mem_bQpu
+    · have h' := (mem_remoteBReg w).mp h; exact (mem_bQpu w).mpr (by dsimp only [Wire] at h' ⊢; omega)
+
 end ShorECDLP.NaiveDistributed

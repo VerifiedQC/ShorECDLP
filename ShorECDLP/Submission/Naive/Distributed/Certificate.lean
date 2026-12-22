@@ -65,6 +65,35 @@ theorem distributedRepeatedProgram_placed (count cursor : Nat) :
     exact DistributedStraight.placed_append
       (distributedRoundProgram_placed cursor) (ih (cursor + 209700))
 
+theorem distributedRepeatedProgram_networkPlaced (count cursor : Nat) :
+    (distributedRepeatedProgram count cursor).NetworkPlaced
+      distributedQpus .ring distributedCommPorts := by
+  induction count generalizing cursor with
+  | zero =>
+    rw [distributedRepeatedProgram, DistributedStraight.networkPlaced_castFinish]
+    unfold DistributedStraight.NetworkPlaced
+    trivial
+  | succ count ih =>
+    simp only [distributedRepeatedProgram, DistributedStraight.networkPlaced_castFinish]
+    exact DistributedStraight.networkPlaced_append
+      (distributedRoundProgram_networkPlaced cursor) (ih (cursor + 209700))
+
+theorem distributedRepeatedProgram_crossQpuCbits_le (count cursor : Nat)
+    (mo : Fin cursor → Option Nat) :
+    (distributedRepeatedProgram count cursor).crossQpuCbits distributedQpus mo ≤ count * 2048 := by
+  induction count generalizing cursor with
+  | zero =>
+    rw [distributedRepeatedProgram, DistributedStraight.crossQpuCbits_castFinish]
+    exact Nat.zero_le _
+  | succ count ih =>
+    simp only [distributedRepeatedProgram, DistributedStraight.crossQpuCbits_castFinish]
+    have h1 := DistributedStraight.crossQpuCbits_append_le distributedQpus mo
+      (distributedRoundProgram cursor) (distributedRepeatedProgram count (cursor + 209700))
+    have h2 := distributedRoundProgram_crossQpuCbits_le cursor mo
+    have h3 := ih (cursor + 209700)
+      (DistributedStraight.recordOwners distributedQpus mo (distributedRoundProgram cursor))
+    omega
+
 theorem distributedRepeatedProgram_gateSlots_le (count cursor : Nat) :
     (distributedRepeatedProgram count cursor).gateSlots ≤ count * 139264031910912 := by
   induction count generalizing cursor with
@@ -104,6 +133,8 @@ theorem distributedRepeatedProgram_tSlots (count cursor : Nat) :
 
 def distributedNaiveEntry : DistributedEntry where
   qpus := distributedQpus
+  topology := .ring
+  commPorts := distributedCommPorts
   coefficients := naivePowerTable
   finalCursor := 0 + 26 * 209700
   program := DistributedStraight.castTable naivePowerTable_length.symm
@@ -121,10 +152,14 @@ def distributedDecodeLayout : DecodeLayout where
 
 def distributedNaiveBounds : DistributedBounds where
   tModel := 8918039383771648
+  realisticTModel := 8918039823181944
   allGates := 3620864829683712
   entanglement := 26624
+  crossQpuCbits := 53248
   numQpus := 3
+  totalQubits := 207140
   maxQubitsPerQpu := 206624
+  maxCommQubitsPerQpu := 513
   measurements := 5452200
 
 def distributedNaiveExtendedBounds : ExtendedBounds :=
@@ -144,6 +179,38 @@ theorem distributedNaiveEntry_placed :
   dsimp only [distributedNaiveEntry]
   rw [DistributedStraight.placed_castTable]
   exact distributedRepeatedProgram_placed 26 0
+
+theorem distributedNaiveEntry_networkPlaced :
+    distributedNaiveEntry.program.NetworkPlaced
+      distributedNaiveEntry.qpus distributedNaiveEntry.topology distributedNaiveEntry.commPorts := by
+  dsimp only [distributedNaiveEntry]
+  rw [DistributedStraight.networkPlaced_castTable]
+  exact distributedRepeatedProgram_networkPlaced 26 0
+
+theorem distributedNaiveEntry_crossQpuCbits_le :
+    distributedNaiveEntry.program.crossQpuCbits distributedNaiveEntry.qpus Fin.elim0 ≤ 53248 := by
+  dsimp only [distributedNaiveEntry]
+  rw [DistributedStraight.crossQpuCbits_castTable]
+  exact (distributedRepeatedProgram_crossQpuCbits_le 26 0 Fin.elim0).trans (by decide)
+
+theorem distributedRepeatFixed_realisticTCount_le (a : DistributedCircuit) (n : Nat) :
+    (distributedRepeatFixed a n).realisticTCount ≤ n * a.realisticTCount := by
+  have hseq : ∀ (x y : DistributedCircuit),
+      (x.seq y).realisticTCount ≤ x.realisticTCount + y.realisticTCount := by
+    intro x y
+    induction x with
+    | done => simp [DistributedCircuit.seq, DistributedCircuit.realisticTCount]
+    | unitary _ _ ih => simp only [DistributedCircuit.seq, DistributedCircuit.realisticTCount]; omega
+    | xMeasureReset _ _ _ ihf iht => simp only [DistributedCircuit.seq, DistributedCircuit.realisticTCount]; omega
+    | epr _ _ _ ih => simp only [DistributedCircuit.seq, DistributedCircuit.realisticTCount]; exact ih
+  induction n with
+  | zero => simp [distributedRepeatFixed, DistributedCircuit.realisticTCount]
+  | succ n ih =>
+    simp only [distributedRepeatFixed]
+    have h1 := hseq a (distributedRepeatFixed a n)
+    have hmul : (n + 1) * a.realisticTCount = n * a.realisticTCount + a.realisticTCount :=
+      Nat.succ_mul _ _
+    omega
 
 attribute [local irreducible] distributedRepeatedProgram
 
@@ -399,20 +466,42 @@ theorem distributedNaiveEntry_certificate :
   qpuBudget := by
     simp only [distributedNaiveEntry, distributedQpus_length, officialDistributedLimits]
     norm_num
+  maxQubitsBudget := by
+    simp only [distributedNaiveEntry, distributedQpus_peak, officialDistributedLimits]
+    norm_num
+  maxCommBudget := by
+    simp only [distributedNaiveEntry, distributedCommPorts_peak, officialDistributedLimits]
+    norm_num
   qpusNonempty := distributedQpus_nonempty
+  qpusAllNonempty := distributedQpus_all_nonempty
   qpusDisjoint := distributedQpus_nodup
-  placed := distributedNaiveEntry_placed
+  commPortsAligned := by
+    simp only [distributedNaiveEntry, distributedCommPorts_length, distributedQpus_length]
+  commPortsSubset := distributedCommPorts_subset
+  placed := distributedNaiveEntry_networkPlaced
+  commBounds := by
+    simp only [distributedNaiveEntry, distributedCommPorts_peak, distributedNaiveBounds]
+    norm_num
+  cbitBounds := distributedNaiveEntry_crossQpuCbits_le
   resources := by
     intro Q
     let read := readConstant distributedNaiveEntry.coefficients.get Q
     dsimp only [distributedResources, distributedNaiveBounds]
     have hq : distributedNaiveEntry.qpus.length ≤ 3 := by
       simp [distributedNaiveEntry, distributedQpus_length]
+    have htot : totalQubits distributedNaiveEntry.qpus ≤ 207140 := by
+      simp [distributedNaiveEntry, distributedQpus_total]
     have hp : peakQubits distributedNaiveEntry.qpus ≤ 206624 := by
       simp [distributedNaiveEntry, distributedQpus_peak]
     have ht : (distributedNaiveEntry.instantiate Q).tCount ≤ 8918039383771648 :=
       (DistributedStraight.tCount_le distributedNaiveEntry.program read Fin.elim0).trans
         (by rw [distributedNaiveEntry_tSlots])
+    have hrt : (distributedNaiveEntry.instantiate Q).realisticTCount ≤ 8918039823181944 := by
+      rw [distributedNaiveEntry_instantiate Q]
+      have h1 := distributedRepeatFixed_realisticTCount_le
+        (distributedRoundNative (readConstant naivePowerCoefficient Q)) 26
+      have h2 := distributedRoundNative_realisticTCount_le Q
+      omega
     have hg : (distributedNaiveEntry.instantiate Q).allGateCount ≤ 3620864829683712 :=
       (DistributedStraight.allGateCount_le distributedNaiveEntry.program read Fin.elim0).trans
         distributedNaiveEntry_gateSlots_le
@@ -424,7 +513,7 @@ theorem distributedNaiveEntry_certificate :
       dsimp only [DistributedEntry.instantiate]
       rw [DistributedStraight.measurementCount distributedNaiveEntry.program read Fin.elim0]
       simp [distributedNaiveEntry]
-    exact ⟨hq, hp, ht, hg, he, hm⟩
+    exact ⟨hq, htot, hp, ht, hrt, hg, he, hm⟩
   success := fun Q d hn hd => distributedNaiveEntry_verified_success Q d hd hn
 
 theorem distributedNaiveEntry_extended_certificate :

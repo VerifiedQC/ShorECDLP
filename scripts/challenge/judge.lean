@@ -30,6 +30,22 @@ private partial def natValue (env : Environment) (value : Expr) : IO Nat := do
   | .app (.const ``Nat.succ _) n => return (← natValue env n) + 1
   | _ => throw <| IO.userError "REJECT: metric did not kernel-reduce to a natural number"
 
+private def topologyValue (env : Environment) (value : Expr) : IO String := do
+  match ← checked (Kernel.whnf env {} value) with
+  | .const name _ =>
+      if name == `ShorECDLP.Distributed.InterconnectTopology.allToAll then
+        pure "allToAll"
+      else if name == `ShorECDLP.Distributed.InterconnectTopology.ring then
+        pure "ring"
+      else
+        throw <| IO.userError "REJECT: topology did not kernel-reduce to an InterconnectTopology constructor"
+  | .app (.app (.const name _) r) c =>
+      if name == `ShorECDLP.Distributed.InterconnectTopology.grid2D then
+        pure s!"grid2D({← natValue env r}x{← natValue env c})"
+      else
+        throw <| IO.userError "REJECT: topology did not kernel-reduce to an InterconnectTopology constructor"
+  | _ => throw <| IO.userError "REJECT: topology did not kernel-reduce to an InterconnectTopology constructor"
+
 private def field (name : Name) (arg : Expr) : Expr := mkApp (mkConst name) arg
 
 unsafe def main (args : List String) : IO UInt32 := do
@@ -53,15 +69,33 @@ unsafe def main (args : List String) : IO UInt32 := do
         `ShorECDLP.Entrant.bounds, `ShorECDLP.Entrant.certificate] do
       checkAxioms env name
     let t ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.tModel bounds)
+    let realisticTModel ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.realisticTModel bounds)
     let allGates ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.allGates bounds)
     let entanglement ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.entanglement bounds)
+    let crossQpuCbits ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.crossQpuCbits bounds)
     let numQpus ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.numQpus bounds)
+    let totalQubits ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.totalQubits bounds)
     let maxQubitsPerQpu ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.maxQubitsPerQpu bounds)
+    let maxCommQubitsPerQpu ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.maxCommQubitsPerQpu bounds)
     let measurements ← natValue env (field `ShorECDLP.Challenge.DistributedBounds.measurements bounds)
+    let topology ← topologyValue env (field `ShorECDLP.Challenge.DistributedEntry.topology entry)
+    let qualifiedTrack : String :=
+      if maxQubitsPerQpu ≤ 100 && maxCommQubitsPerQpu ≤ 8 then "Track-S"
+      else if maxQubitsPerQpu ≤ 200 && maxCommQubitsPerQpu ≤ 8 then "Track-M"
+      else if maxQubitsPerQpu ≤ 500 && maxCommQubitsPerQpu ≤ 16 then "Track-L"
+      else "Open"
+    let ionOpticalWeightedWork : Nat :=
+      allGates + 10 * realisticTModel + 100 * entanglement + 5 * crossQpuCbits
+    let ionOpticalSpacetimeVolume : Nat := totalQubits * ionOpticalWeightedWork
+    let superconductingWeightedWork : Nat :=
+      allGates + 15 * realisticTModel + 15 * entanglement + 2 * crossQpuCbits
+    let superconductingSpacetimeVolume : Nat := totalQubits * superconductingWeightedWork
     let limits := mkConst `ShorECDLP.Challenge.officialDistributedLimits
     let slots ← natValue env (field `ShorECDLP.Challenge.DistributedLimits.gateSlots limits)
     let entLimit ← natValue env (field `ShorECDLP.Challenge.DistributedLimits.entanglement limits)
     let maxQpusLimit ← natValue env (field `ShorECDLP.Challenge.DistributedLimits.maxQpus limits)
+    let maxQubitsPerQpuLimit ← natValue env (field `ShorECDLP.Challenge.DistributedLimits.maxQubitsPerQpu limits)
+    let maxCommQubitsPerQpuLimit ← natValue env (field `ShorECDLP.Challenge.DistributedLimits.maxCommQubitsPerQpu limits)
     let rows ← natValue env (field `ShorECDLP.Challenge.DistributedLimits.coefficientRows limits)
     let candidates ← natValue env (field `ShorECDLP.Challenge.DistributedLimits.candidateChecks limits)
     let derived := mkAppN (mkConst `ShorECDLP.Judge.derive_diagnostics)
@@ -86,16 +120,28 @@ unsafe def main (args : List String) : IO UInt32 := do
     let report := Json.mkObj [
       ("accepted", toJson true),
       ("score_tModel", toJson t),
+      ("realisticTModel", toJson realisticTModel),
       ("allGates", toJson allGates),
       ("entanglement", toJson entanglement),
+      ("crossQpuCbits", toJson crossQpuCbits),
       ("numQpus", toJson numQpus),
+      ("totalQubits", toJson totalQubits),
       ("maxQubitsPerQpu", toJson maxQubitsPerQpu),
+      ("maxCommQubitsPerQpu", toJson maxCommQubitsPerQpu),
       ("measurements", toJson measurements),
+      ("topology", toJson topology),
+      ("qualified_track", toJson qualifiedTrack),
+      ("ionOptical_weightedWork", toJson ionOpticalWeightedWork),
+      ("ionOptical_spacetimeVolume", toJson ionOpticalSpacetimeVolume),
+      ("superconducting_weightedWork", toJson superconductingWeightedWork),
+      ("superconducting_spacetimeVolume", toJson superconductingSpacetimeVolume),
       ("toffoli_derived_upper_bound", toJson toffoli),
       ("nonClifford_derived_upper_bound", toJson nonClifford),
       ("gateSlots_limit", toJson slots),
       ("entanglement_limit", toJson entLimit),
       ("maxQpus_limit", toJson maxQpusLimit),
+      ("maxQubitsPerQpu_limit", toJson maxQubitsPerQpuLimit),
+      ("maxCommQubitsPerQpu_limit", toJson maxCommQubitsPerQpuLimit),
       ("coefficientRows_limit", toJson rows),
       ("candidateChecks_limit", toJson candidates)]
     IO.println report.compress
