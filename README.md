@@ -135,12 +135,29 @@ mathematical problem and generic framework. `Submission/2607_13816` is reserved 
 space-efficient construction from arXiv:2607.13816v2. See `ShorECDLP/Framework/CostModel.lean`
 and [docs/DISTRIBUTED.md](docs/DISTRIBUTED.md) for how to read resource bounds.
 
-## Build
+## Build & Fast Partition Iteration
 
-```
+```bash
 lake exe cache get   # fetch the pinned Mathlib cache
 lake build
 ```
+
+For iterating on new multi-QPU partitions or compiler passes without touching the frozen core
+secp256k1 Shor proofs:
+
+1. **Sub-millisecond proxy evaluation** (`~0.7 ms` per partition, exact match with Lean's
+   `ArithmeticEpr` model):
+   ```bash
+   python3 scripts/distributed/proxy_eval.py --preset owner8 --verify
+   ```
+2. **Edit only the thin 201-line partition entry** (`ShorECDLP/Submission/Entrant/Schedule27Distributed.lean`),
+   passing any hub-QPU `DistTopology` into the one-call generic certificate constructor
+   `Schedule27BatchedEpr.schedule27_certificate_of_hub`.
+3. **Incremental Lean rebuild (`~25 s` wall) & judge check**:
+   ```bash
+   lake build ShorECDLP.Submission.Entrant.Schedule27Distributed ShorECDLP.Submission.Entrant.Main
+   lake env lean --run scripts/challenge/judge.lean
+   ```
 
 Toolchain: `leanprover/lean4:v4.28.0`; Mathlib pinned to the same revision as
 [VerifiedQC/ForShor](https://github.com/VerifiedQC/ForShor).

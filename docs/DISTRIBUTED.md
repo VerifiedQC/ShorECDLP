@@ -285,15 +285,36 @@ Total physical qubits: `1,371` (`1,355` logical data wires + `16` dedicated reus
 - **QPUs 1–4 (`172, 172, 171, 171` qubits, `2` comm ports each)**: four 64-bit limb-aligned slices pairing corresponding 64-bit limbs of `pointX` (`263..518`) and `pointY` (`580..835`) with arithmetic workspace.
 - **QPUs 5–7 (`171, 171, 171` qubits, `2` comm ports each)**: `hot8_1355` / `hot9_1355` measured-clear target banks and Y-blinding workspace.
 
-### Entrant Distributed Compiler & Tight-Bound Module Architecture
+### Entrant Distributed Compiler & Layered Module Architecture
 
-| Module | Role & Key Proved Bounds |
-|---|---|
-| `ShorECDLP/Submission/Entrant/DistributedCompiler.lean` | Base per-gate distributed compiler, `DistTopology`, `straightCrossCbits`, and the hub-QPU decomposition theorem `straightCrossCbits_le_nonQpu`. |
-| `ShorECDLP/Submission/Entrant/BatchedCompiler.lean` | Shared-control cat-state batching pass (including batched `clQromLoad`), `compileBatched_crossQpuCbits_le` (`crossQpuCbits ≤ 2 * epr + straightCrossCbits`), and end-to-end certificate lifter `compileBatchedEntry_certificate`. |
-| `ShorECDLP/Submission/Entrant/ArithmeticEpr.lean` | Exact partition-aware `progEpr` model for `ECDSAAdd.Program` (proved equal to `compiledEpr` when `topo.owner q = topo.owner y`) plus tight bounds on `pmDivPhys`, `pmMulPhys`, `lowQSquare`, `exactRSub`, `windowedModAdd`, and `lowQCondNegY` — cutting certified `entanglement` by **2.52×** to `≤ 635,000,000` EPR pairs. |
-| `ShorECDLP/Submission/Entrant/CbitsBounds.lean` | Hub-QPU decomposition (`nonQpuMeas ≤ 25,000,000` and `nonQpuTargetCbits ≤ 275,000,000`) proving `straightCrossCbits_entry27_le ≤ 300,000,000`, which combines with `compileBatched_crossQpuCbits_le` to tighten `crossQpuCbits` by **49.5×** to `≤ 2 × 635,000,000 + 300,000,000 = 1,570,000,000`. |
-| `ShorECDLP/Submission/Entrant/Schedule27Distributed.lean` | Semantic 8-QPU partition (`topo8`), assembled `Track-M` + `Open` `DistributedCertificate`, and certified `DistributedBounds`. |
+To keep coupling low, cohesion high, and incremental rebuilds fast without touching the frozen core secp256k1 Shor proofs, the distributed Entrant layer is split into cleanly separated, topology-generic proof modules plus a thin 201-line concrete partition entry:
+
+| Module | Lines | Coupling / Genericity | Role & Key Proved Bounds |
+|---|---:|---|---|
+| `ShorECDLP/Submission/Entrant/DistributedCompiler.lean` | ~990 | Generic (`DistTopology`) | Base per-gate distributed compiler, `DistTopology`, `straightCrossCbits`, and the hub-QPU decomposition theorem `straightCrossCbits_le_nonQpu`. |
+| `ShorECDLP/Submission/Entrant/BatchedCompiler.lean` | ~1,300 | Generic (`DistTopology`) | Shared-control cat-state batching pass (including batched `clQromLoad`), `compileBatched_crossQpuCbits_le` (`crossQpuCbits ≤ 2 * epr + straightCrossCbits`), and end-to-end certificate lifter `compileBatchedEntry_certificate`. |
+| `ShorECDLP/Submission/Entrant/ArithmeticEpr.lean` | ~900 | Generic (`owner : Nat → Fin K`) | Exact partition-aware `progEpr` model for `ECDSAAdd.Program` (proved equal to `compiledEpr` when `topo.owner q = topo.owner y`) plus tight bounds on `pmDivPhys`, `pmMulPhys`, `lowQSquare`, `exactRSub`, `windowedModAdd`, and `lowQCondNegY`. |
+| `ShorECDLP/Submission/Entrant/CbitsBounds.lean` | ~1,050 | Generic (`HubQpuAssumptions`) | Hub-QPU decomposition (`nonQpuMeas ≤ 25,000,000` and `nonQpuTargetCbits ≤ 275,000,000`) proving `straightCrossCbits_entry27_le ≤ 300,000,000`, which combines with `compileBatched_crossQpuCbits_le` to bound `crossQpuCbits ≤ 2 * epr + 300,000,000`. |
+| `ShorECDLP/Submission/Entrant/PhaseSynthesis.lean` | 781 | Topology-independent | Proves `Schedule27Actual.entry` phase-synthesis & slot bounds (`entry27_straightUnder`, `entry27_gateSlots_le`, `entry27_finalCursor_le`, `entry27_straightPhaseLe`, `entry27_straightPhase4Slots_le`) once, independent of any QPU layout. |
+| `ShorECDLP/Submission/Entrant/BatchedLifting.lean` | 3,062 | Generic (`DistTopology`) | Partition-generic structural lifting lemmas for `batchedEpr` across `portOps`, `recordLookup`, `clCXWord`, `unaryIterSome`, `axisCat`, `andFwd`, `andUncomp`, and `split6_4` (`NoCCX`, `StraightTransform`, strong barriers). |
+| `ShorECDLP/Submission/Entrant/Schedule27BatchedEpr.lean` | 1,776 | Generic (`HubQpuAssumptions`) | Parameterized Schedule27 batched-EPR theorem `batchedEpr_entry27_of_hub` (`≤ 369,000,000 + 24,462 * R`) and one-call generic certificate constructor `schedule27_certificate_of_hub` for any hub-QPU `DistTopology` and `DistributedLimits`. |
+| `ShorECDLP/Submission/Entrant/Schedule27Distributed.lean` | **201** | Concrete `owner8` (`Track-M`) | Thin partition entry defining `owner8` / `topo8`, proving `HubQpuAssumptions topo8 0` and `pmReplayFixedTickEpr ≤ 10,800`, and assembling `trackMediumCertificate` + `certificate` via `schedule27_certificate_of_hub` (**`~25 s`** incremental rebuild). |
+| `scripts/distributed/proxy_eval.py` | 722 | Python 3 (zero deps) | Sub-millisecond (`~0.7 ms`) partition evaluator implementing the exact `ArithmeticEpr` / `HubQpuAssumptions` / `HardwareProfile` formulas for rapid search before invoking Lean. |
+
+### Fast Partition-Iteration Workflow
+
+Because all heavy proofs live in frozen, cached generic modules (`PhaseSynthesis`, `BatchedLifting`, `Schedule27BatchedEpr`, `ArithmeticEpr`, `CbitsBounds`), testing a new QPU partition does not require editing or recompiling the core Shor/ECDSA proofs:
+
+1. **Screen candidates in `< 1 ms`** with `scripts/distributed/proxy_eval.py` (exact integer parity with Lean's `ArithmeticEpr` verified via `--verify`):
+   ```bash
+   python3 scripts/distributed/proxy_eval.py --preset owner8 --verify
+   ```
+2. **Instantiate the thin partition entry** (`ShorECDLP/Submission/Entrant/Schedule27Distributed.lean`, 201 lines) by supplying `owner`, `topo`, `HubQpuAssumptions`, `peakQubits`, and `pmReplayFixedTickEpr ≤ R` to `Schedule27BatchedEpr.schedule27_certificate_of_hub`.
+3. **Verify incrementally in seconds** (`~25 s` wall-clock, `~4.7 s` elaboration):
+   ```bash
+   lake build ShorECDLP.Submission.Entrant.Schedule27Distributed ShorECDLP.Submission.Entrant.Main
+   lake env lean --run scripts/challenge/judge.lean
+   ```
 
 ---
 
