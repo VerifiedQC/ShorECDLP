@@ -3614,6 +3614,560 @@ theorem compileBatched_phase {K n s e : Nat} (topo : DistTopology) (p : Straight
         have hrec := ih _ (by simp [straightSize]) next (cur + 1) (extendIdxMap idxMap) hK rfl
         exact ⟨(distPhaseLe_castFinish _ _).mpr hrec.1, by rw [distPhase4Slots_castFinish]; exact hrec.2⟩
 
+/-! ## Section 5. Tight Compositional Cross-QPU Cbit Bound for `compileBatched` -/
+
+private theorem batchedIdxMap_some_val {n s e : Nat} (topo : DistTopology) (p : Straight n s e)
+    (cur : Nat) (idxMap : Fin s → Fin cur) (ctrl : Wire) (hb : burstStart topo p = some ctrl)
+    (i : Fin e) :
+    (batchedIdxMap topo p cur idxMap i).val =
+      (batchedIdxMap topo (splitBurst topo ctrl p).2
+        (cur + 2 * (burstQpus topo ctrl (splitBurst topo ctrl p).1).length)
+        (shiftIdxMap (2 * (burstQpus topo ctrl (splitBurst topo ctrl p).1).length) idxMap) i).val := by
+  set r := splitBurst topo ctrl p
+  set qs := burstQpus topo ctrl r.1
+  have hfn : batchedIdxMap topo p cur idxMap =
+      fun j => ⟨(batchedIdxMap topo r.2 (cur + 2 * qs.length) (shiftIdxMap (2 * qs.length) idxMap) j).val,
+        by dsimp only [r, qs]; rw [batchedMeas_some topo p ctrl hb]; have := (batchedIdxMap topo r.2 (cur + 2 * qs.length) (shiftIdxMap (2 * qs.length) idxMap) j).isLt; dsimp only [r, qs] at this; omega⟩ := by
+    rw [batchedIdxMap]; split
+    · rename_i c hc; rw [hb] at hc; cases hc; rfl
+    · rename_i hc; rw [hb] at hc; cases hc
+  rw [hfn]
+
+private theorem batchedIdxMap_done_val {n s : Nat} (topo : DistTopology)
+    (cur : Nat) (idxMap : Fin s → Fin cur) (i : Fin s) :
+    (batchedIdxMap topo (@Straight.done n s) cur idxMap i).val = (idxMap i).val := by
+  have hfn : batchedIdxMap topo (@Straight.done n s) cur idxMap =
+      fun j => ⟨(idxMap j).val, by rw [batchedMeas_done]; have := (idxMap j).isLt; omega⟩ := by
+    rw [batchedIdxMap]; split
+    · rename_i _ hc; simp [burstStart, headRemoteMixedCtrl, headRemoteCxCtrl] at hc
+    · rfl
+  rw [hfn]
+
+private theorem batchedIdxMap_none_gate_val {n s e : Nat} (topo : DistTopology)
+    (tg : TemplateGate n) (next : Straight n s e) (cur : Nat) (idxMap : Fin s → Fin cur)
+    (hb : burstStart topo (.gate tg next) = none) (i : Fin e) :
+    (batchedIdxMap topo (.gate tg next) cur idxMap i).val =
+      (batchedIdxMap topo next (cur + gateExtraMeas topo (templateSlotGate tg))
+        (shiftIdxMap (gateExtraMeas topo (templateSlotGate tg)) idxMap) i).val := by
+  set extra := gateExtraMeas topo (templateSlotGate tg)
+  have hfn : batchedIdxMap topo (.gate tg next) cur idxMap =
+      fun j => ⟨(batchedIdxMap topo next (cur + extra) (shiftIdxMap extra idxMap) j).val,
+        by dsimp only [extra]; rw [batchedMeas_none_gate topo tg next hb]; have := (batchedIdxMap topo next (cur + extra) (shiftIdxMap extra idxMap) j).isLt; dsimp only [extra] at this; omega⟩ := by
+    rw [batchedIdxMap]; split
+    · rename_i _ hc; rw [hb] at hc; cases hc
+    · rfl
+  rw [hfn]
+
+private theorem batchedIdxMap_none_recordGate_val {n s e : Nat} (topo : DistTopology)
+    (rec : Fin s) (v : Bool) (g : Gate) (next : Straight n s e)
+    (cur : Nat) (idxMap : Fin s → Fin cur)
+    (hb : burstStart topo (.recordGate rec v g next) = none) (i : Fin e) :
+    (batchedIdxMap topo (.recordGate rec v g next) cur idxMap i).val =
+      (batchedIdxMap topo next (cur + gateExtraMeas topo g)
+        (shiftIdxMap (gateExtraMeas topo g) idxMap) i).val := by
+  set extra := gateExtraMeas topo g
+  have hfn : batchedIdxMap topo (.recordGate rec v g next) cur idxMap =
+      fun j => ⟨(batchedIdxMap topo next (cur + extra) (shiftIdxMap extra idxMap) j).val,
+        by dsimp only [extra]; rw [batchedMeas_none_recordGate topo rec v g next hb]; have := (batchedIdxMap topo next (cur + extra) (shiftIdxMap extra idxMap) j).isLt; dsimp only [extra] at this; omega⟩ := by
+    rw [batchedIdxMap]; split
+    · rename_i _ hc; rw [hb] at hc; cases hc
+    · rfl
+  rw [hfn]
+
+private theorem batchedIdxMap_measure_val {n s e : Nat} (topo : DistTopology)
+    (w : Wire) (next : Straight n (s + 1) e) (cur : Nat) (idxMap : Fin s → Fin cur) (i : Fin e) :
+    (batchedIdxMap topo (.measure w next) cur idxMap i).val =
+      (batchedIdxMap topo next (cur + 1) (extendIdxMap idxMap) i).val := by
+  have hfn : batchedIdxMap topo (.measure w next) cur idxMap =
+      fun j => ⟨(batchedIdxMap topo next (cur + 1) (extendIdxMap idxMap) j).val,
+        by rw [batchedMeas_measure]; have := (batchedIdxMap topo next (cur + 1) (extendIdxMap idxMap) j).isLt; omega⟩ := by
+    rw [batchedIdxMap]; split
+    · rename_i _ hc; simp [burstStart, headRemoteMixedCtrl, headRemoteCxCtrl] at hc
+    · rfl
+  rw [hfn]
+
+theorem batchedIdxMap_castLE {n s e : Nat} (topo : DistTopology) (p : Straight n s e)
+    (cur : Nat) (idxMap : Fin s → Fin cur) (i : Fin s) :
+    (batchedIdxMap topo p cur idxMap (Fin.castLE p.cursor_mono i)).val = (idxMap i).val := by
+  induction hn : straightSize p using Nat.strong_induction_on generalizing s e cur with
+  | _ m ih =>
+    subst hn
+    cases hb : burstStart topo p with
+    | some ctrl =>
+      rw [batchedIdxMap_some_val topo p cur idxMap ctrl hb]
+      have hlt := splitBurst_size_lt_of_burstStart topo p ctrl hb
+      have hrec := ih _ hlt (splitBurst topo ctrl p).2
+        (cur + 2 * (burstQpus topo ctrl (splitBurst topo ctrl p).1).length)
+        (shiftIdxMap (2 * (burstQpus topo ctrl (splitBurst topo ctrl p).1).length) idxMap) i rfl
+      simpa [shiftIdxMap] using hrec
+    | none =>
+      cases p with
+      | done => exact batchedIdxMap_done_val topo cur idxMap i
+      | gate tg next =>
+        rw [batchedIdxMap_none_gate_val topo tg next cur idxMap hb]
+        have hrec := ih _ (by simp) next (cur + gateExtraMeas topo (templateSlotGate tg))
+          (shiftIdxMap (gateExtraMeas topo (templateSlotGate tg)) idxMap) i rfl
+        simpa [shiftIdxMap] using hrec
+      | recordGate rec v g next =>
+        rw [batchedIdxMap_none_recordGate_val topo rec v g next cur idxMap hb]
+        have hrec := ih _ (by simp) next (cur + gateExtraMeas topo g)
+          (shiftIdxMap (gateExtraMeas topo g) idxMap) i rfl
+        simpa [shiftIdxMap] using hrec
+      | measure w next =>
+        rw [batchedIdxMap_measure_val topo w next cur idxMap]
+        have hrec := ih _ (by simp) next (cur + 1) (extendIdxMap idxMap) i.castSucc rfl
+        simpa [extendIdxMap] using hrec
+
+private theorem catOpenList_crossQpuMsgs_decomp {n cur e : Nat} (qpus : QpuLayout)
+    (topo : DistTopology) (ctrl : Wire) (qs : List (Fin topo.numQpus))
+    (next : DistributedStraight n (cur + qs.length) e)
+    (measOwners : Fin cur → Option Nat) :
+    ∃ (W : Finset (Nat × Nat)) (mo' : Fin (cur + qs.length) → Option Nat),
+      W.card ≤ qs.length ∧
+      (∀ j : Fin cur, mo' ⟨j.val, Nat.lt_of_lt_of_le j.isLt (Nat.le_add_right _ _)⟩ = measOwners j) ∧
+      ∀ x ∈ (catOpenList topo ctrl qs next).crossQpuMsgs qpus measOwners,
+        x ∈ W ∨ x ∈ next.crossQpuMsgs qpus mo' := by
+  classical
+  induction qs generalizing cur with
+  | nil =>
+    refine ⟨∅, fun j => measOwners ⟨j.val, by simpa using j.isLt⟩, by simp, fun j => rfl,
+      fun x hx => ?_⟩
+    simp only [catOpenList, castStart_crossQpuMsgs] at hx
+    exact Or.inr hx
+  | cons q qs' ih =>
+    set mo1 : Fin (cur + 1) → Option Nat :=
+      Fin.lastCases (wireOwner? qpus (topo.comm0 (topo.owner ctrl))) measOwners
+    obtain ⟨W1, hW1, h1⟩ := recordGate_crossQpuMsgs_decomp qpus mo1 (Fin.last cur) true
+      (.X (topo.comm0 q))
+      (catOpenList topo ctrl qs' (castStart (by simp only [List.length_cons]; omega) next))
+    obtain ⟨W2, mo2, hW2, hmo2, h2⟩ := ih (cur := cur + 1)
+      (castStart (by simp only [List.length_cons]; omega) next) mo1
+    refine ⟨W1 ∪ W2, fun j => mo2 ⟨j.val, by simp only [List.length_cons] at j ⊢; omega⟩,
+      (Finset.card_union_le W1 W2).trans (by simp only [List.length_cons]; omega),
+      fun j => by
+        dsimp only
+        have ha := hmo2 j.castSucc
+        have hb : (⟨j.val, by omega⟩ : Fin ((cur + 1) + qs'.length)) =
+            ⟨j.castSucc.val, Nat.lt_of_lt_of_le j.castSucc.isLt (Nat.le_add_right _ _)⟩ := rfl
+        rw [hb, ha]
+        exact Fin.lastCases_castSucc j,
+      fun x hx => ?_⟩
+    simp only [catOpenList, DistributedStraight.crossQpuMsgs] at hx
+    rcases h1 x hx with hx1 | hx1
+    · exact Or.inl (Finset.mem_union_left _ hx1)
+    · rcases h2 x hx1 with hx2 | hx2
+      · exact Or.inl (Finset.mem_union_right _ hx2)
+      · rw [castStart_crossQpuMsgs] at hx2
+        exact Or.inr hx2
+
+private theorem catCloseList_crossQpuMsgs_decomp {n cur e : Nat} (qpus : QpuLayout)
+    (topo : DistTopology) (ctrl : Wire) (qs : List (Fin topo.numQpus))
+    (next : DistributedStraight n (cur + qs.length) e)
+    (measOwners : Fin cur → Option Nat) :
+    ∃ (W : Finset (Nat × Nat)) (mo' : Fin (cur + qs.length) → Option Nat),
+      W.card ≤ qs.length ∧
+      (∀ j : Fin cur, mo' ⟨j.val, Nat.lt_of_lt_of_le j.isLt (Nat.le_add_right _ _)⟩ = measOwners j) ∧
+      ∀ x ∈ (catCloseList topo ctrl qs next).crossQpuMsgs qpus measOwners,
+        x ∈ W ∨ x ∈ next.crossQpuMsgs qpus mo' := by
+  classical
+  induction qs generalizing cur with
+  | nil =>
+    refine ⟨∅, fun j => measOwners ⟨j.val, by simpa using j.isLt⟩, by simp, fun j => rfl,
+      fun x hx => ?_⟩
+    simp only [catCloseList, castStart_crossQpuMsgs] at hx
+    exact Or.inr hx
+  | cons q qs' ih =>
+    set mo1 : Fin (cur + 1) → Option Nat :=
+      Fin.lastCases (wireOwner? qpus (topo.comm0 q)) measOwners
+    obtain ⟨W1, hW1, h1⟩ := recordGate_crossQpuMsgs_decomp qpus mo1 (Fin.last cur) true (.X ctrl)
+      (.gate (.literal (.H ctrl))
+        (catCloseList topo ctrl qs' (castStart (by simp only [List.length_cons]; omega) next)))
+    obtain ⟨W2, mo2, hW2, hmo2, h2⟩ := ih (cur := cur + 1)
+      (castStart (by simp only [List.length_cons]; omega) next) mo1
+    refine ⟨W1 ∪ W2, fun j => mo2 ⟨j.val, by simp only [List.length_cons] at j ⊢; omega⟩,
+      (Finset.card_union_le W1 W2).trans (by simp only [List.length_cons]; omega),
+      fun j => by
+        dsimp only
+        have ha := hmo2 j.castSucc
+        have hb : (⟨j.val, by omega⟩ : Fin ((cur + 1) + qs'.length)) =
+            ⟨j.castSucc.val, Nat.lt_of_lt_of_le j.castSucc.isLt (Nat.le_add_right _ _)⟩ := rfl
+        rw [hb, ha]
+        exact Fin.lastCases_castSucc j,
+      fun x hx => ?_⟩
+    simp only [catCloseList, DistributedStraight.crossQpuMsgs] at hx
+    rcases h1 x hx with hx1 | hx1
+    · exact Or.inl (Finset.mem_union_left _ hx1)
+    · simp only [DistributedStraight.crossQpuMsgs] at hx1
+      rcases h2 x hx1 with hx2 | hx2
+      · exact Or.inl (Finset.mem_union_right _ hx2)
+      · rw [castStart_crossQpuMsgs] at hx2
+        exact Or.inr hx2
+
+private theorem straightCrossMsgs_reconstructBurst_cons_sub {n s e : Nat} (topo : DistTopology)
+    (origOwners : Fin s → Fin topo.numQpus) (it : BurstItem n s)
+    (rest : List (BurstItem n s)) (tail : Straight n s e) {x : Nat × Nat}
+    (hx : x ∈ straightCrossMsgs topo origOwners (reconstructBurst rest tail)) :
+    x ∈ straightCrossMsgs topo origOwners (reconstructBurst (it :: rest) tail) := by
+  cases it with
+  | cx op _ _ =>
+    cases op with
+    | template tg => exact hx
+    | record i v g =>
+      simp only [reconstructBurst, straightCrossMsgs]
+      split_ifs
+      · exact List.mem_cons_of_mem _ hx
+      · exact hx
+  | mixed tg₁ tg₂ i v _ sc t =>
+    simp only [reconstructBurst, straightCrossMsgs]
+    split_ifs
+    · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hx)
+    · exact hx
+
+private theorem straightCrossMsgs_reconstructBurst_tail_sub {n s e : Nat} (topo : DistTopology)
+    (origOwners : Fin s → Fin topo.numQpus) (items : List (BurstItem n s))
+    (tail : Straight n s e) {x : Nat × Nat}
+    (hx : x ∈ straightCrossMsgs topo origOwners tail) :
+    x ∈ straightCrossMsgs topo origOwners (reconstructBurst items tail) := by
+  induction items with
+  | nil => exact hx
+  | cons it rest ih =>
+    exact straightCrossMsgs_reconstructBurst_cons_sub topo origOwners it rest tail ih
+
+private theorem emitBurstItems_crossQpuMsgs_sub {n s e cur e' : Nat} (topo : DistTopology)
+    (ctrl : Wire) (idxMap : Fin s → Fin cur)
+    (origOwners : Fin s → Fin topo.numQpus)
+    (measOwners : Fin cur → Option Nat)
+    (hmo : ∀ i : Fin s, measOwners (idxMap i) = some (origOwners i).val)
+    (items : List (BurstItem n s)) (hvalid : ∀ it ∈ items, BurstItemValid topo ctrl it)
+    (tail : Straight n s e)
+    (next : DistributedStraight n cur e') :
+    ∀ x ∈ (emitBurstItems topo ctrl idxMap items next).crossQpuMsgs topo.layout measOwners,
+      (∃ (i : Fin s) (dq : Fin topo.numQpus),
+        x = ((idxMap i).val, dq.val) ∧
+        (i.val, dq.val) ∈ straightCrossMsgs topo origOwners (reconstructBurst items tail)) ∨
+      x ∈ next.crossQpuMsgs topo.layout measOwners := by
+  induction items with
+  | nil => intro x hx; exact Or.inr hx
+  | cons it rest ih =>
+    have hvt := hvalid it List.mem_cons_self
+    have hih := ih (fun y hy => hvalid y (List.mem_cons_of_mem _ hy))
+    intro x hx
+    cases it with
+    | cx op c t =>
+      rcases hvt with ⟨rfl, hraw, _, hctrl_lt, ht_lt⟩
+      cases op with
+      | template tg =>
+        simp only [emitBurstItems, remapSlotOp] at hx
+        split_ifs at hx
+        · rcases hih x hx with ⟨i, dq, rfl, hm⟩ | htail
+          · exact Or.inl ⟨i, dq, rfl, straightCrossMsgs_reconstructBurst_cons_sub topo origOwners _ rest tail hm⟩
+          · exact Or.inr htail
+        · cases tg <;>
+          · simp only [SlotOp.mapGate, SlotOp.emit, DistributedStraight.crossQpuMsgs] at hx
+            rcases hih x hx with ⟨i, dq, rfl, hm⟩ | htail
+            · exact Or.inl ⟨i, dq, rfl, straightCrossMsgs_reconstructBurst_cons_sub topo origOwners _ rest tail hm⟩
+            · exact Or.inr htail
+      | record i v g =>
+        simp only [SlotOp.rawGate] at hraw; subst g
+        simp only [emitBurstItems, remapSlotOp] at hx
+        split_ifs at hx with hown
+        · simp only [SlotOp.emit, DistributedStraight.crossQpuMsgs, hmo i] at hx
+          have hgo : gateOwner? topo.layout (.CX c t) = some (topo.owner t).val := by
+            change wireOwner? topo.layout c = _
+            rw [topo.wireOwner?_data hctrl_lt, hown]
+          rw [hgo] at hx
+          dsimp only at hx
+          by_cases hne : (origOwners i).val ≠ (topo.owner t).val
+          · rw [if_pos hne, List.mem_cons] at hx
+            rcases hx with rfl | hrest
+            · left
+              have hne' : origOwners i ≠ topo.owner t := fun h => hne (congrArg Fin.val h)
+              exact ⟨i, topo.owner t, rfl, by simp [reconstructBurst, straightCrossMsgs, gateTarget, hne']⟩
+            · rcases hih x hrest with ⟨j, dq, rfl, hm⟩ | htail
+              · exact Or.inl ⟨j, dq, rfl, straightCrossMsgs_reconstructBurst_cons_sub topo origOwners _ rest tail hm⟩
+              · exact Or.inr htail
+          · rw [if_neg hne] at hx
+            rcases hih x hx with ⟨j, dq, rfl, hm⟩ | htail
+            · exact Or.inl ⟨j, dq, rfl, straightCrossMsgs_reconstructBurst_cons_sub topo origOwners _ rest tail hm⟩
+            · exact Or.inr htail
+        · simp only [SlotOp.mapGate, SlotOp.emit, DistributedStraight.crossQpuMsgs, hmo i] at hx
+          have hgo : gateOwner? topo.layout (.CX (topo.comm0 (topo.owner t)) t) = some (topo.owner t).val :=
+            topo.wireOwner?_comm0 (topo.owner t)
+          rw [hgo] at hx
+          dsimp only at hx
+          by_cases hne : (origOwners i).val ≠ (topo.owner t).val
+          · rw [if_pos hne, List.mem_cons] at hx
+            rcases hx with rfl | hrest
+            · left
+              have hne' : origOwners i ≠ topo.owner t := fun h => hne (congrArg Fin.val h)
+              exact ⟨i, topo.owner t, rfl, by simp [reconstructBurst, straightCrossMsgs, gateTarget, hne']⟩
+            · rcases hih x hrest with ⟨j, dq, rfl, hm⟩ | htail
+              · exact Or.inl ⟨j, dq, rfl, straightCrossMsgs_reconstructBurst_cons_sub topo origOwners _ rest tail hm⟩
+              · exact Or.inr htail
+          · rw [if_neg hne] at hx
+            rcases hih x hx with ⟨j, dq, rfl, hm⟩ | htail
+            · exact Or.inl ⟨j, dq, rfl, straightCrossMsgs_reconstructBurst_cons_sub topo origOwners _ rest tail hm⟩
+            · exact Or.inr htail
+    | mixed tg₁ tg₂ i v c sc t =>
+      rcases hvt with ⟨rfl, _, _, _, _, _, _, _, hsc_lt, ht_lt, hown_sc⟩
+      simp only [emitBurstItems] at hx
+      split_ifs at hx with hown
+      · have hgo : gateOwner? topo.layout (.CX sc t) = some (topo.owner t).val := by
+          change wireOwner? topo.layout sc = _
+          rw [topo.wireOwner?_data hsc_lt, hown_sc, hown]
+        simp only [DistributedStraight.crossQpuMsgs, hmo i, hgo] at hx
+        by_cases hne : (origOwners i).val ≠ (topo.owner t).val
+        · rw [if_pos hne, if_pos hne, List.mem_cons, List.mem_cons] at hx
+          rcases hx with rfl | rfl | hrest
+          · left
+            have hne' : origOwners i ≠ topo.owner t := fun h => hne (congrArg Fin.val h)
+            exact ⟨i, topo.owner t, rfl, by simp [reconstructBurst, straightCrossMsgs, gateTarget, hne']⟩
+          · left
+            have hne' : origOwners i ≠ topo.owner t := fun h => hne (congrArg Fin.val h)
+            exact ⟨i, topo.owner t, rfl, by simp [reconstructBurst, straightCrossMsgs, gateTarget, hne']⟩
+          · rcases hih x hrest with ⟨j, dq, rfl, hm⟩ | htail
+            · exact Or.inl ⟨j, dq, rfl, straightCrossMsgs_reconstructBurst_cons_sub topo origOwners _ rest tail hm⟩
+            · exact Or.inr htail
+        · rw [if_neg hne, if_neg hne] at hx
+          rcases hih x hx with ⟨j, dq, rfl, hm⟩ | htail
+          · exact Or.inl ⟨j, dq, rfl, straightCrossMsgs_reconstructBurst_cons_sub topo origOwners _ rest tail hm⟩
+          · exact Or.inr htail
+      · have hgo : gateOwner? topo.layout (.CX (topo.comm1 (topo.owner t)) t) = some (topo.owner t).val :=
+          topo.wireOwner?_comm1 (topo.owner t)
+        simp only [DistributedStraight.crossQpuMsgs, hmo i, hgo] at hx
+        by_cases hne : (origOwners i).val ≠ (topo.owner t).val
+        · rw [if_pos hne, if_pos hne, List.mem_cons, List.mem_cons] at hx
+          rcases hx with rfl | rfl | hrest
+          · left
+            have hne' : origOwners i ≠ topo.owner t := fun h => hne (congrArg Fin.val h)
+            exact ⟨i, topo.owner t, rfl, by simp [reconstructBurst, straightCrossMsgs, gateTarget, hne']⟩
+          · left
+            have hne' : origOwners i ≠ topo.owner t := fun h => hne (congrArg Fin.val h)
+            exact ⟨i, topo.owner t, rfl, by simp [reconstructBurst, straightCrossMsgs, gateTarget, hne']⟩
+          · rcases hih x hrest with ⟨j, dq, rfl, hm⟩ | htail
+            · exact Or.inl ⟨j, dq, rfl, straightCrossMsgs_reconstructBurst_cons_sub topo origOwners _ rest tail hm⟩
+            · exact Or.inr htail
+        · rw [if_neg hne, if_neg hne] at hx
+          rcases hih x hx with ⟨j, dq, rfl, hm⟩ | htail
+          · exact Or.inl ⟨j, dq, rfl, straightCrossMsgs_reconstructBurst_cons_sub topo origOwners _ rest tail hm⟩
+          · exact Or.inr htail
+
+theorem compileBatched_crossQpuMsgs_decomp {n s e : Nat} (topo : DistTopology)
+    (p : Straight n s e) (cur : Nat) (idxMap : Fin s → Fin cur)
+    (origOwners : Fin s → Fin topo.numQpus)
+    (measOwners : Fin cur → Option Nat)
+    (hmo : ∀ i : Fin s, measOwners (idxMap i) = some (origOwners i).val)
+    (hunder : StraightUnder topo.dataLimit p) :
+    ∃ W : Finset (Nat × Nat),
+      W.card ≤ 2 * batchedEpr topo p ∧
+      ∀ x ∈ (compileBatched topo p cur idxMap).crossQpuMsgs topo.layout measOwners,
+        x ∈ W ∨
+        x ∈ (straightCrossMsgs topo origOwners p).toFinset.image
+              (mapMsg (batchedIdxMap topo p cur idxMap)) := by
+  classical
+  induction hn : straightSize p using Nat.strong_induction_on generalizing s e cur with
+  | _ m ih =>
+    subst hn
+    rw [compileBatched]
+    split
+    · rename_i ctrl hb
+      set r := splitBurst topo ctrl p
+      set qs := burstQpus topo ctrl r.1
+      have hre : reconstructBurst r.1 r.2 = p := reconstructBurst_splitBurst topo ctrl p
+      have hval : ∀ it ∈ r.1, BurstItemValid topo ctrl it := splitBurst_valid topo ctrl p
+      have hlt : straightSize r.2 < straightSize p := splitBurst_size_lt_of_burstStart topo p ctrl hb
+      have hu_tail : StraightUnder topo.dataLimit r.2 :=
+        straightUnder_reconstructBurst r.1 r.2 (by rw [hre]; exact hunder)
+      set bodyCont := compileBatched topo r.2 (cur + 2 * qs.length) (shiftIdxMap (2 * qs.length) idxMap)
+      obtain ⟨Wopen, mo1, hWopen, hmo1, hopen⟩ := catOpenList_crossQpuMsgs_decomp topo.layout topo ctrl qs
+        (emitBurstItems topo ctrl (shiftIdxMap qs.length idxMap) r.1
+          (catCloseList topo ctrl qs (castStart (by omega) bodyCont)))
+        measOwners
+      have hmo1_idx : ∀ i : Fin s, mo1 (shiftIdxMap qs.length idxMap i) = some (origOwners i).val := by
+        intro i; rw [shiftIdxMap, hmo1 (idxMap i), hmo i]
+      obtain ⟨Wclose, mo2, hWclose, hmo2, hclose⟩ := catCloseList_crossQpuMsgs_decomp topo.layout topo ctrl qs
+        (castStart (by omega) bodyCont) mo1
+      let mo2' : Fin (cur + 2 * qs.length) → Option Nat := fun j => mo2 ⟨j.val, by omega⟩
+      have hmo2'_idx : ∀ i : Fin s, mo2' (shiftIdxMap (2 * qs.length) idxMap i) = some (origOwners i).val := by
+        intro i
+        dsimp only [mo2', shiftIdxMap]
+        have ha := hmo2 (shiftIdxMap qs.length idxMap i)
+        have hb' : (⟨(idxMap i).val, by omega⟩ : Fin ((cur + qs.length) + qs.length)) =
+            ⟨(shiftIdxMap qs.length idxMap i).val,
+              Nat.lt_of_lt_of_le (shiftIdxMap qs.length idxMap i).isLt (Nat.le_add_right _ _)⟩ := rfl
+        rw [hb', ha, hmo1_idx i]
+      obtain ⟨Wtail, hWtail, htail⟩ := ih _ hlt r.2 (cur + 2 * qs.length)
+        (shiftIdxMap (2 * qs.length) idxMap) origOwners mo2' hmo2'_idx hu_tail rfl
+      have hmap : mapMsg (batchedIdxMap topo p cur idxMap) =
+          mapMsg (batchedIdxMap topo r.2 (cur + 2 * qs.length) (shiftIdxMap (2 * qs.length) idxMap)) := by
+        funext y
+        simp only [mapMsg]
+        split_ifs with hy
+        · exact Prod.ext (batchedIdxMap_some_val topo p cur idxMap ctrl hb ⟨y.1, hy⟩) rfl
+        · rfl
+      refine ⟨(Wopen ∪ Wclose) ∪ Wtail, ?_, fun x hx => ?_⟩
+      · have hc1 := Finset.card_union_le Wopen Wclose
+        have hc2 := Finset.card_union_le (Wopen ∪ Wclose) Wtail
+        rw [batchedEpr_some topo p ctrl hb]
+        change ((Wopen ∪ Wclose) ∪ Wtail).card ≤ 2 * (qs.length + batchedEpr topo r.2)
+        omega
+      · rw [DistributedStraight.crossQpuMsgs_castFinish] at hx
+        rcases hopen x hx with hxO | hxE
+        · exact Or.inl (Finset.mem_union_left _ (Finset.mem_union_left _ hxO))
+        · rcases emitBurstItems_crossQpuMsgs_sub topo ctrl (shiftIdxMap qs.length idxMap)
+              origOwners mo1 hmo1_idx r.1 hval r.2 _ x hxE with ⟨i, dq, rfl, hm⟩ | hxC
+          · right
+            rw [hre] at hm
+            refine Finset.mem_image.mpr ⟨(i.val, dq.val), List.mem_toFinset.mpr hm, ?_⟩
+            have hi : i.val < e := Nat.lt_of_lt_of_le i.isLt p.cursor_mono
+            simp only [mapMsg, hi, ↓reduceDIte]
+            have hcl := batchedIdxMap_castLE topo p cur idxMap i
+            exact Prod.ext hcl rfl
+          · rcases hclose x hxC with hxCl | hxB
+            · exact Or.inl (Finset.mem_union_left _ (Finset.mem_union_right _ hxCl))
+            · rw [castStart_crossQpuMsgs] at hxB
+              rcases htail x hxB with hxT | hxImg
+              · exact Or.inl (Finset.mem_union_right _ hxT)
+              · right
+                rw [hmap]
+                obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hxImg
+                refine Finset.mem_image.mpr ⟨y, List.mem_toFinset.mpr ?_, rfl⟩
+                rw [← hre]
+                exact straightCrossMsgs_reconstructBurst_tail_sub topo origOwners r.1 r.2
+                  (List.mem_toFinset.mp hy)
+    · rename_i hb
+      cases p with
+      | done =>
+        refine ⟨∅, by simp [batchedEpr_done], fun x hx => ?_⟩
+        simp [DistributedStraight.crossQpuMsgs_castFinish, DistributedStraight.crossQpuMsgs] at hx
+      | gate tg next =>
+        simp only [StraightUnder] at hunder
+        set extra := gateExtraMeas topo (templateSlotGate tg)
+        obtain ⟨W1, mo', hW1, hmo', hslot⟩ := compileSlot_crossQpuMsgs_decomp topo
+          (.template tg) hunder.1
+          (compileBatched topo next (cur + extra) (shiftIdxMap extra idxMap))
+          measOwners
+        have hmo_next : ∀ i : Fin s, mo' (shiftIdxMap extra idxMap i) = some (origOwners i).val := by
+          intro i; rw [shiftIdxMap, hmo' (idxMap i), hmo i]
+        obtain ⟨W2, hW2, hrec⟩ := ih _ (by simp) next (cur + extra) (shiftIdxMap extra idxMap)
+          origOwners mo' hmo_next hunder.2 rfl
+        have hmap : mapMsg (batchedIdxMap topo (.gate tg next) cur idxMap) =
+            mapMsg (batchedIdxMap topo next (cur + extra) (shiftIdxMap extra idxMap)) := by
+          funext y; simp only [mapMsg]
+          split_ifs with hy
+          · exact Prod.ext (batchedIdxMap_none_gate_val topo tg next cur idxMap hb ⟨y.1, hy⟩) rfl
+          · rfl
+        refine ⟨W1 ∪ W2, (Finset.card_union_le W1 W2).trans (by
+            rw [batchedEpr_none_gate topo tg next hb]; simp only [SlotOp.rawGate] at hW1; omega), fun x hx => ?_⟩
+        rw [DistributedStraight.crossQpuMsgs_castFinish] at hx
+        rcases hslot x hx with hxW1 | ⟨_, _, _, hcontra, _, _, _⟩ | hxNext
+        · exact Or.inl (Finset.mem_union_left _ hxW1)
+        · cases hcontra
+        · rcases hrec x hxNext with hxW2 | hxImg
+          · exact Or.inl (Finset.mem_union_right _ hxW2)
+          · right; rw [hmap]; exact hxImg
+      | recordGate i v g next =>
+        simp only [StraightUnder] at hunder
+        set extra := gateExtraMeas topo g
+        obtain ⟨W1, mo', hW1, hmo', hslot⟩ := compileSlot_crossQpuMsgs_decomp topo
+          (.record (idxMap i) v g) hunder.1
+          (compileBatched topo next (cur + extra) (shiftIdxMap extra idxMap))
+          measOwners
+        have hmo_next : ∀ j : Fin s, mo' (shiftIdxMap extra idxMap j) = some (origOwners j).val := by
+          intro j; rw [shiftIdxMap, hmo' (idxMap j), hmo j]
+        obtain ⟨W2, hW2, hrec⟩ := ih _ (by simp) next (cur + extra) (shiftIdxMap extra idxMap)
+          origOwners mo' hmo_next hunder.2 rfl
+        have hmap : mapMsg (batchedIdxMap topo (.recordGate i v g next) cur idxMap) =
+            mapMsg (batchedIdxMap topo next (cur + extra) (shiftIdxMap extra idxMap)) := by
+          funext y; simp only [mapMsg]
+          split_ifs with hy
+          · exact Prod.ext (batchedIdxMap_none_recordGate_val topo i v g next cur idxMap hb ⟨y.1, hy⟩) rfl
+          · rfl
+        refine ⟨W1 ∪ W2, (Finset.card_union_le W1 W2).trans (by
+            rw [batchedEpr_none_recordGate topo i v g next hb]; simp only [SlotOp.rawGate] at hW1; omega), fun x hx => ?_⟩
+        rw [DistributedStraight.crossQpuMsgs_castFinish] at hx
+        rcases hslot x hx with hxW1 | ⟨idx', v', g', heq, hne, _, rfl⟩ | hxNext
+        · exact Or.inl (Finset.mem_union_left _ hxW1)
+        · cases heq
+          right
+          rw [hmo i] at hne
+          have hne' : origOwners i ≠ topo.owner (gateTarget g) := fun h =>
+            hne (congrArg some (congrArg Fin.val h))
+          have hmem : (i.val, (topo.owner (gateTarget g)).val) ∈
+              straightCrossMsgs topo origOwners (.recordGate i v g next) := by
+            simp [straightCrossMsgs, hne']
+          refine Finset.mem_image.mpr ⟨(i.val, (topo.owner (gateTarget g)).val),
+            List.mem_toFinset.mpr hmem, ?_⟩
+          have hi : i.val < e := Nat.lt_of_lt_of_le i.isLt next.cursor_mono
+          simp only [mapMsg, hi, ↓reduceDIte]
+          have hcl := batchedIdxMap_castLE topo (.recordGate i v g next) cur idxMap i
+          exact Prod.ext hcl rfl
+        · rcases hrec x hxNext with hxW2 | hxImg
+          · exact Or.inl (Finset.mem_union_right _ hxW2)
+          · right
+            rw [hmap]
+            obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hxImg
+            refine Finset.mem_image.mpr ⟨y, List.mem_toFinset.mpr ?_, rfl⟩
+            have hy' := List.mem_toFinset.mp hy
+            simp only [straightCrossMsgs]
+            split_ifs
+            · exact List.mem_cons_of_mem _ hy'
+            · exact hy'
+      | measure w next =>
+        simp only [StraightUnder] at hunder
+        let origNext : Fin (s + 1) → Fin topo.numQpus := Fin.lastCases (topo.owner w) origOwners
+        let measNext : Fin (cur + 1) → Option Nat := Fin.lastCases (wireOwner? topo.layout w) measOwners
+        have hmo_next : ∀ j : Fin (s + 1),
+            measNext (extendIdxMap idxMap j) = some (origNext j).val := by
+          intro j
+          refine Fin.lastCases ?_ ?_ j
+          · simp only [origNext, measNext, extendIdxMap, Fin.lastCases_last, topo.wireOwner?_data hunder.1]
+          · intro j'
+            simp only [origNext, measNext, extendIdxMap, Fin.lastCases_castSucc, hmo j']
+        obtain ⟨W, hW, hrec⟩ := ih _ (by simp) next (cur + 1) (extendIdxMap idxMap)
+          origNext measNext hmo_next hunder.2 rfl
+        have hmap : mapMsg (batchedIdxMap topo (.measure w next) cur idxMap) =
+            mapMsg (batchedIdxMap topo next (cur + 1) (extendIdxMap idxMap)) := by
+          funext y; simp only [mapMsg]
+          split_ifs with hy
+          · exact Prod.ext (batchedIdxMap_measure_val topo w next cur idxMap ⟨y.1, hy⟩) rfl
+          · rfl
+        refine ⟨W, by rw [batchedEpr_measure]; exact hW, fun x hx => ?_⟩
+        rw [DistributedStraight.crossQpuMsgs_castFinish] at hx
+        simp only [DistributedStraight.crossQpuMsgs] at hx
+        rcases hrec x hx with hxW | hxImg
+        · exact Or.inl hxW
+        · right; rw [hmap]; exact hxImg
+
+/-- Tight compositional cross-QPU classical-bit bound for `compileBatched`:
+at most `2` wrapper cbits per batched EPR pair plus the intrinsic cross-QPU cbits of `p`. -/
+theorem compileBatched_crossQpuCbits_le {n e : Nat} (topo : DistTopology)
+    (p : Straight n 0 e) (hunder : StraightUnder topo.dataLimit p) :
+    (compileBatched topo p 0 Fin.elim0).crossQpuCbits topo.layout Fin.elim0 ≤
+      2 * batchedEpr topo p + straightCrossCbits topo Fin.elim0 p := by
+  classical
+  obtain ⟨W, hW, hsub⟩ := compileBatched_crossQpuMsgs_decomp topo p 0 Fin.elim0 Fin.elim0 Fin.elim0
+    (fun i => Fin.elim0 i) hunder
+  have hcb := DistributedStraight.crossQpuCbits_le_of_subset topo.layout Fin.elim0
+    (compileBatched topo p 0 Fin.elim0)
+    (W ∪ (straightCrossMsgs topo Fin.elim0 p).toFinset.image
+      (mapMsg (batchedIdxMap topo p 0 Fin.elim0)))
+    (fun x hx => by
+      rcases hsub x hx with h1 | h2
+      · exact Finset.mem_union_left _ h1
+      · exact Finset.mem_union_right _ h2)
+  refine hcb.trans ?_
+  calc (W ∪ (straightCrossMsgs topo Fin.elim0 p).toFinset.image
+            (mapMsg (batchedIdxMap topo p 0 Fin.elim0))).card
+      ≤ W.card + ((straightCrossMsgs topo Fin.elim0 p).toFinset.image
+            (mapMsg (batchedIdxMap topo p 0 Fin.elim0))).card := Finset.card_union_le _ _
+    _ ≤ W.card + (straightCrossMsgs topo Fin.elim0 p).toFinset.card :=
+          Nat.add_le_add_left Finset.card_image_le _
+    _ = W.card + straightCrossCbits topo Fin.elim0 p := by
+          unfold straightCrossCbits; rw [List.card_toFinset]
+    _ ≤ 2 * batchedEpr topo p + straightCrossCbits topo Fin.elim0 p :=
+          Nat.add_le_add_right hW _
+
 /-- Master generic certificate lifting theorem for the **Shared-Control Cat-State Batched
 Distributed Compiler**: compiles ANY verified single-QPU `StraightEntry` onto ANY multi-QPU
 `DistTopology` with ZERO T-model overhead, batched entanglement (`≤ numQpus - 1` per burst),
@@ -3632,7 +4186,7 @@ theorem compileBatchedEntry_certificate (topo : DistTopology) (limits : Distribu
     (hall : e.program.gateSlots + 6 * entBound ≤ allGatesBound)
     (hmeas : e.finalCursor + 2 * entBound ≤ measBound)
     (hrealT : sBounds.tModel + 3 * maxPhaseK * phase4Bound ≤ realisticTBound)
-    (hcbit : measBound * (topo.numQpus - 1) ≤ cbitBound)
+    (hcbit : 2 * entBound + straightCrossCbits topo Fin.elim0 e.program ≤ cbitBound)
     (hgateLim : allGatesBound ≤ limits.gateSlots)
     (hmeasLim : measBound ≤ limits.measurements)
     (htabLim : officialLimits.coefficientRows ≤ limits.coefficientRows)
@@ -3686,14 +4240,11 @@ theorem compileBatchedEntry_certificate (topo : DistTopology) (limits : Distribu
     placed := hnetPlaced
     commBounds := topo.commPorts_peak_le
     cbitBounds := by
-      change (compileBatchedEntry topo e).program.crossQpuCbits topo.layout Fin.elim0 ≤ cbitBound
-      have hown := DistributedStraight.recordOwners_isSome_of_placed (measOwners := Fin.elim0)
-        (fun i => Fin.elim0 i) hplaced
-      have hcb := DistributedStraight.crossQpuCbits_le_mul_cursor topo.layout
-        (compileBatchedEntry topo e).program hown
-      rw [topo.layout_length] at hcb
-      refine hcb.trans ?_
-      exact (Nat.mul_le_mul_right _ (by rw [hcur_eq]; omega)).trans hcbit
+      change ((compileBatched topo e.program 0 Fin.elim0).castFinish (Nat.zero_add _)).crossQpuCbits
+        topo.layout Fin.elim0 ≤ cbitBound
+      rw [DistributedStraight.crossQpuCbits_castFinish]
+      have hcb := compileBatched_crossQpuCbits_le topo e.program hunder
+      omega
     resources := fun Q => by
       have horig := hcert.resources Q
       have ht_le : ((compileBatchedEntry topo e).instantiate Q).tCount ≤ sBounds.tModel := by

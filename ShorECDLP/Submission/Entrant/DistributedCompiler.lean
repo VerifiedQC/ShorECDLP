@@ -163,6 +163,55 @@ theorem DistTopology.layout_nodup (topo : DistTopology) :
       intro h; apply hij; exact Fin.ext (by simpa using congrArg Fin.val h)
     exact topo.qpuWires_disjoint hne ha hb
 
+theorem DistTopology.wireOwner?_of_mem (topo : DistTopology) (q : Fin topo.numQpus)
+    {w : Wire} (hw : w ∈ topo.qpuWires q) :
+    wireOwner? topo.layout w = some q.val := by
+  unfold wireOwner?
+  rw [List.findIdx?_eq_some_iff_getElem]
+  refine ⟨by rw [topo.layout_length]; exact q.isLt, ?_, ?_⟩
+  · have hget : topo.layout[q.val]'(by rw [topo.layout_length]; exact q.isLt) = topo.qpuWires q := by
+      simpa using topo.layout_getElem ⟨q.val, by rw [topo.layout_length]; exact q.isLt⟩
+    rw [hget]
+    exact List.contains_iff_mem.mpr hw
+  · intro j hj
+    have hjlt : j < topo.numQpus := Nat.lt_trans hj q.isLt
+    have hget : topo.layout[j]'(by rw [topo.layout_length]; exact hjlt) = topo.qpuWires ⟨j, hjlt⟩ := by
+      simpa using topo.layout_getElem ⟨j, by rw [topo.layout_length]; exact hjlt⟩
+    rw [hget]
+    cases hc : (topo.qpuWires ⟨j, hjlt⟩).contains w with
+    | false => exact Bool.false_ne_true
+    | true =>
+      have hw' : w ∈ topo.qpuWires ⟨j, hjlt⟩ := List.contains_iff_mem.mp hc
+      have hne : (⟨j, hjlt⟩ : Fin topo.numQpus) ≠ q := by
+        intro heq
+        have hval := congrArg Fin.val heq
+        dsimp only at hval
+        omega
+      exact (topo.qpuWires_disjoint hne hw' hw).elim
+
+theorem DistTopology.wireOwner?_data (topo : DistTopology) {w : Wire}
+    (hw : w < topo.dataLimit) :
+    wireOwner? topo.layout w = some (topo.owner w).val :=
+  topo.wireOwner?_of_mem (topo.owner w) (topo.mem_qpuWires_data hw)
+
+theorem DistTopology.wireOwner?_comm0 (topo : DistTopology) (q : Fin topo.numQpus) :
+    wireOwner? topo.layout (topo.comm0 q) = some q.val :=
+  topo.wireOwner?_of_mem q (topo.mem_qpuWires_comm0 q)
+
+theorem DistTopology.wireOwner?_comm1 (topo : DistTopology) (q : Fin topo.numQpus) :
+    wireOwner? topo.layout (topo.comm1 q) = some q.val :=
+  topo.wireOwner?_of_mem q (topo.mem_qpuWires_comm1 q)
+
+theorem DistTopology.gateOwner?_of_mem_qpuWires (topo : DistTopology) (q : Fin topo.numQpus)
+    (g : Gate) (hg : ∀ w ∈ gateWires g, w ∈ topo.qpuWires q) :
+    gateOwner? topo.layout g = some q.val := by
+  cases g with
+  | X t => exact topo.wireOwner?_of_mem q (hg t (by simp [gateWires]))
+  | H t => exact topo.wireOwner?_of_mem q (hg t (by simp [gateWires]))
+  | P _ _ t => exact topo.wireOwner?_of_mem q (hg t (by simp [gateWires]))
+  | CX c t => exact topo.wireOwner?_of_mem q (hg c (by simp [gateWires]))
+  | CCX a b t => exact topo.wireOwner?_of_mem q (hg a (by simp [gateWires]))
+
 /-- Dedicated per-QPU communication ports `[comm0 q, comm1 q]` (`2` ports per QPU). -/
 def DistTopology.commPorts (topo : DistTopology) : QpuLayout :=
   List.ofFn fun q : Fin topo.numQpus => [topo.comm0 q, topo.comm1 q]
@@ -2892,6 +2941,887 @@ theorem compileStraight_phase {K n s e : Nat} (topo : DistTopology)
       simp only [compileStraight, DistPhaseLe, DistPhase4Slots, StraightPhase4Slots]
       exact ⟨(distPhaseLe_castFinish _ _).mpr hrec.1, by rw [distPhase4Slots_castFinish, hrec.2]⟩
 
+/-! ## Tight Compositional Cross-QPU Cbit Bounds -/
+
+/-- Target wire of a primitive gate (the wire whose QPU executes the gate after
+cat-entangling any remote controls). -/
+def gateTarget : Gate → Wire
+  | .X t => t | .H t => t | .P _ _ t => t | .CX _ t => t | .CCX _ _ t => t
+
+theorem gateTarget_mem_gateWires (g : Gate) : gateTarget g ∈ gateWires g := by
+  cases g <;> simp [gateTarget, gateWires]
+
+/-- QPU owner of each measurement index `0..e-1` in an uncompiled `Straight` program. -/
+def straightRecordOwners {n s e : Nat} (topo : DistTopology)
+    (owners : Fin s → Fin topo.numQpus) : Straight n s e → (Fin e → Fin topo.numQpus)
+  | .done => owners
+  | .gate _ next => straightRecordOwners topo owners next
+  | .recordGate _ _ _ next => straightRecordOwners topo owners next
+  | .measure w next =>
+      straightRecordOwners topo (Fin.lastCases (topo.owner w) owners) next
+
+theorem straightRecordOwners_castLE {n s e : Nat} (topo : DistTopology)
+    (owners : Fin s → Fin topo.numQpus) (p : Straight n s e) (i : Fin s) :
+    straightRecordOwners topo owners p (Fin.castLE p.cursor_mono i) = owners i := by
+  induction p with
+  | done => rfl
+  | gate _ _ ih => exact ih owners i
+  | recordGate _ _ _ _ ih => exact ih owners i
+  | measure w next ih =>
+    have h := ih (Fin.lastCases (topo.owner w) owners) i.castSucc
+    simpa only [Fin.lastCases_castSucc] using h
+
+/-- Cross-QPU classical messages `(recordIdx, dstQpu)` intrinsic to the original
+`Straight` program (where each `recordGate` executes on the QPU owning `gateTarget g`). -/
+def straightCrossMsgs {n s e : Nat} (topo : DistTopology)
+    (owners : Fin s → Fin topo.numQpus) : Straight n s e → List (Nat × Nat)
+  | .done => []
+  | .gate _ next => straightCrossMsgs topo owners next
+  | .recordGate i _ g next =>
+      let dq := topo.owner (gateTarget g)
+      let rest := straightCrossMsgs topo owners next
+      if owners i ≠ dq then (i.val, dq.val) :: rest else rest
+  | .measure w next =>
+      straightCrossMsgs topo (Fin.lastCases (topo.owner w) owners) next
+
+/-- Number of distinct cross-QPU classical bits intrinsic to `p`. -/
+def straightCrossCbits {n s e : Nat} (topo : DistTopology)
+    (owners : Fin s → Fin topo.numQpus) (p : Straight n s e) : Nat :=
+  (straightCrossMsgs topo owners p).dedup.length
+
+/-- Number of measurements in `p` whose wire is NOT owned by hub QPU `q0`. -/
+def nonQpuMeas {n s e : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus) :
+    Straight n s e → Nat
+  | .done => 0
+  | .gate _ next => nonQpuMeas topo q0 next
+  | .recordGate _ _ _ next => nonQpuMeas topo q0 next
+  | .measure w next => (if topo.owner w = q0 then 0 else 1) + nonQpuMeas topo q0 next
+
+/-- All `(recordIdx, dstQpu)` messages in `p` targeting a QPU `dq ≠ q0`. -/
+def nonQpuTargetMsgs {n s e : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus) :
+    Straight n s e → List (Nat × Nat)
+  | .done => []
+  | .gate _ next => nonQpuTargetMsgs topo q0 next
+  | .recordGate i _ g next =>
+      let dq := topo.owner (gateTarget g)
+      let rest := nonQpuTargetMsgs topo q0 next
+      if dq ≠ q0 then (i.val, dq.val) :: rest else rest
+  | .measure _ next => nonQpuTargetMsgs topo q0 next
+
+/-- Distinct `(recordIdx, dstQpu)` messages in `p` targeting a QPU `dq ≠ q0`. -/
+def nonQpuTargetCbits {n s e : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus)
+    (p : Straight n s e) : Nat :=
+  (nonQpuTargetMsgs topo q0 p).dedup.length
+
+/-- Predicate asserting that every measurement in `p` acts on a wire owned by `q0`. -/
+def MeasOnQpu (topo : DistTopology) (q0 : Fin topo.numQpus) :
+    ∀ {n s e : Nat}, Straight n s e → Prop
+  | _, _, _, .done => True
+  | _, _, _, .gate _ next => MeasOnQpu topo q0 next
+  | _, _, _, .recordGate _ _ _ next => MeasOnQpu topo q0 next
+  | _, _, _, .measure w next => topo.owner w = q0 ∧ MeasOnQpu topo q0 next
+
+/-- Predicate asserting that every `recordGate` in `p` has its target wire owned by `q0`. -/
+def RecordTargetOnQpu (topo : DistTopology) (q0 : Fin topo.numQpus) :
+    ∀ {n s e : Nat}, Straight n s e → Prop
+  | _, _, _, .done => True
+  | _, _, _, .gate _ next => RecordTargetOnQpu topo q0 next
+  | _, _, _, .recordGate _ _ g next =>
+      topo.owner (gateTarget g) = q0 ∧ RecordTargetOnQpu topo q0 next
+  | _, _, _, .measure _ next => RecordTargetOnQpu topo q0 next
+
+theorem straightRecordOwners_nonQpu_card {n s e : Nat} (topo : DistTopology)
+    (q0 : Fin topo.numQpus) (owners : Fin s → Fin topo.numQpus) (p : Straight n s e) :
+    (Finset.univ.filter (fun k : Fin e => straightRecordOwners topo owners p k ≠ q0)).card =
+      (Finset.univ.filter (fun i : Fin s => owners i ≠ q0)).card + nonQpuMeas topo q0 p := by
+  induction p with
+  | done => simp [straightRecordOwners, nonQpuMeas]
+  | gate _ _ ih => exact ih owners
+  | recordGate _ _ _ _ ih => exact ih owners
+  | measure w next ih =>
+    simp only [straightRecordOwners, nonQpuMeas]
+    rw [ih (Fin.lastCases (topo.owner w) owners)]
+    have hstep :
+        (Finset.univ.filter (fun i : Fin (_ + 1) => Fin.lastCases (topo.owner w) owners i ≠ q0)).card =
+          (Finset.univ.filter (fun i : Fin _ => owners i ≠ q0)).card +
+            (if topo.owner w = q0 then 0 else 1) := by
+      simp only [Finset.card_filter, Fin.sum_univ_castSucc, Fin.lastCases_castSucc,
+        Fin.lastCases_last]
+      by_cases hw : topo.owner w = q0
+      · simp [hw]
+      · simp [hw]
+    omega
+
+theorem straightCrossMsgs_mem_decomp {n s e : Nat} (topo : DistTopology)
+    (q0 : Fin topo.numQpus) (owners : Fin s → Fin topo.numQpus) (p : Straight n s e)
+    {k dq : Nat} (hm : (k, dq) ∈ straightCrossMsgs topo owners p) :
+    (dq = q0.val ∧ ∃ hk : k < e, straightRecordOwners topo owners p ⟨k, hk⟩ ≠ q0) ∨
+      (k, dq) ∈ nonQpuTargetMsgs topo q0 p := by
+  induction p with
+  | done => simp [straightCrossMsgs] at hm
+  | gate _ _ ih => exact ih owners hm
+  | measure w _ ih =>
+    simp only [straightCrossMsgs] at hm
+    exact ih (Fin.lastCases (topo.owner w) owners) hm
+  | recordGate i _ g next ih =>
+    simp only [straightCrossMsgs] at hm
+    simp only [straightRecordOwners, nonQpuTargetMsgs]
+    by_cases hne : owners i ≠ topo.owner (gateTarget g)
+    · rw [if_pos hne, List.mem_cons] at hm
+      rcases hm with heq | hrest
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+        by_cases hq0 : topo.owner (gateTarget g) = q0
+        · left
+          refine ⟨congrArg Fin.val hq0, Nat.lt_of_lt_of_le i.isLt next.cursor_mono, ?_⟩
+          have hro := straightRecordOwners_castLE topo owners next i
+          change straightRecordOwners topo owners next (Fin.castLE next.cursor_mono i) ≠ q0
+          rw [hro, ← hq0]
+          exact hne
+        · right
+          rw [if_pos hq0]
+          exact List.mem_cons_self
+      · rcases ih owners hrest with h1 | h2
+        · exact Or.inl h1
+        · right
+          split_ifs
+          · exact List.mem_cons_of_mem _ h2
+          · exact h2
+    · rw [if_neg hne] at hm
+      rcases ih owners hm with h1 | h2
+      · exact Or.inl h1
+      · right
+        split_ifs
+        · exact List.mem_cons_of_mem _ h2
+        · exact h2
+
+/-- Hub-QPU decomposition of intrinsic straight-line cross-QPU classical bits:
+every cross-QPU message either targets hub `q0` (from a measurement NOT on `q0`,
+at most `nonQpuMeas topo q0 p` distinct messages) or targets a non-hub QPU `dq ≠ q0`
+(counted by `nonQpuTargetCbits topo q0 p`). -/
+theorem straightCrossCbits_le_nonQpu {n e : Nat} (topo : DistTopology)
+    (q0 : Fin topo.numQpus) (p : Straight n 0 e) :
+    straightCrossCbits topo Fin.elim0 p ≤
+      nonQpuMeas topo q0 p + nonQpuTargetCbits topo q0 p := by
+  classical
+  let ro := straightRecordOwners topo Fin.elim0 p
+  let A : Finset (Nat × Nat) :=
+    (Finset.univ.filter (fun k : Fin e => ro k ≠ q0)).map
+      ⟨fun k => (k.val, q0.val), fun a b h => Fin.ext (Prod.mk.inj h).1⟩
+  let B : Finset (Nat × Nat) := (nonQpuTargetMsgs topo q0 p).toFinset
+  have hsub : (straightCrossMsgs topo Fin.elim0 p).toFinset ⊆ A ∪ B := by
+    rintro ⟨k, dq⟩ hx
+    rw [List.mem_toFinset] at hx
+    rcases straightCrossMsgs_mem_decomp topo q0 Fin.elim0 p hx with ⟨rfl, hk, hne⟩ | h2
+    · refine Finset.mem_union_left _ (Finset.mem_map.mpr ?_)
+      exact ⟨⟨k, hk⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hne⟩, rfl⟩
+    · exact Finset.mem_union_right _ (List.mem_toFinset.mpr h2)
+  unfold straightCrossCbits nonQpuTargetCbits
+  rw [← List.card_toFinset, ← List.card_toFinset]
+  have hcardA : A.card = nonQpuMeas topo q0 p := by
+    dsimp only [A, ro]
+    rw [Finset.card_map, straightRecordOwners_nonQpu_card]
+    simp
+  calc (straightCrossMsgs topo Fin.elim0 p).toFinset.card
+      ≤ (A ∪ B).card := Finset.card_le_card hsub
+    _ ≤ A.card + B.card := Finset.card_union_le _ _
+    _ = nonQpuMeas topo q0 p + (nonQpuTargetMsgs topo q0 p).toFinset.card := by
+          rw [hcardA]
+
+@[simp] theorem nonQpuMeas_done {n s : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus) :
+    nonQpuMeas topo q0 (@Straight.done n s) = 0 := rfl
+
+theorem nonQpuMeas_append {n a b c : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus)
+    (p : Straight n a b) (q : Straight n b c) :
+    nonQpuMeas topo q0 (p.append q) = nonQpuMeas topo q0 p + nonQpuMeas topo q0 q := by
+  induction p with
+  | done => simp [Straight.append, nonQpuMeas]
+  | gate _ _ ih => exact ih q
+  | recordGate _ _ _ _ ih => exact ih q
+  | measure w _ ih =>
+    simp only [Straight.append, nonQpuMeas, ih q, Nat.add_assoc]
+
+theorem nonQpuMeas_castFinish {n s e f : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus)
+    (h : e = f) (p : Straight n s e) :
+    nonQpuMeas topo q0 (h ▸ p) = nonQpuMeas topo q0 p := by
+  subst h; rfl
+
+theorem nonQpuMeas_le_cursor {n s e : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus)
+    (p : Straight n s e) :
+    nonQpuMeas topo q0 p ≤ e - s := by
+  induction p with
+  | done => simp [nonQpuMeas]
+  | gate _ _ ih => exact ih
+  | recordGate _ _ _ _ ih => exact ih
+  | measure w next ih =>
+    have hm := next.cursor_mono
+    simp only [nonQpuMeas]
+    split_ifs <;> omega
+
+theorem nonQpuMeas_eq_zero_of_owner {n s e : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus)
+    (p : Straight n s e) (h : MeasOnQpu topo q0 p) :
+    nonQpuMeas topo q0 p = 0 := by
+  induction p with
+  | done => rfl
+  | gate _ _ ih => simp only [MeasOnQpu] at h; exact ih h
+  | recordGate _ _ _ _ ih => simp only [MeasOnQpu] at h; exact ih h
+  | measure w _ ih =>
+    simp only [MeasOnQpu] at h
+    simp only [nonQpuMeas, h.1, ↓reduceIte, Nat.zero_add]
+    exact ih h.2
+
+@[simp] theorem nonQpuTargetMsgs_done {n s : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus) :
+    nonQpuTargetMsgs topo q0 (@Straight.done n s) = [] := rfl
+
+@[simp] theorem nonQpuTargetCbits_done {n s : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus) :
+    nonQpuTargetCbits topo q0 (@Straight.done n s) = 0 := rfl
+
+theorem nonQpuTargetMsgs_append {n a b c : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus)
+    (p : Straight n a b) (q : Straight n b c) :
+    nonQpuTargetMsgs topo q0 (p.append q) =
+      nonQpuTargetMsgs topo q0 p ++ nonQpuTargetMsgs topo q0 q := by
+  induction p with
+  | done => rfl
+  | gate _ _ ih => exact ih q
+  | measure _ _ ih => exact ih q
+  | recordGate i _ g _ ih =>
+    simp only [Straight.append, nonQpuTargetMsgs, ih q]
+    split_ifs <;> rfl
+
+theorem nonQpuTargetCbits_append_le {n a b c : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus)
+    (p : Straight n a b) (q : Straight n b c) :
+    nonQpuTargetCbits topo q0 (p.append q) ≤
+      nonQpuTargetCbits topo q0 p + nonQpuTargetCbits topo q0 q := by
+  classical
+  unfold nonQpuTargetCbits
+  rw [nonQpuTargetMsgs_append, ← List.card_toFinset, ← List.card_toFinset, ← List.card_toFinset,
+    List.toFinset_append]
+  exact Finset.card_union_le _ _
+
+theorem nonQpuTargetMsgs_castFinish {n s e f : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus)
+    (h : e = f) (p : Straight n s e) :
+    nonQpuTargetMsgs topo q0 (h ▸ p) = nonQpuTargetMsgs topo q0 p := by
+  subst h; rfl
+
+theorem nonQpuTargetCbits_castFinish {n s e f : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus)
+    (h : e = f) (p : Straight n s e) :
+    nonQpuTargetCbits topo q0 (h ▸ p) = nonQpuTargetCbits topo q0 p := by
+  subst h; rfl
+
+theorem nonQpuTargetMsgs_length_le_gateSlots {n s e : Nat} (topo : DistTopology)
+    (q0 : Fin topo.numQpus) (p : Straight n s e) :
+    (nonQpuTargetMsgs topo q0 p).length ≤ p.gateSlots := by
+  induction p with
+  | done => simp [nonQpuTargetMsgs, Straight.gateSlots]
+  | gate _ _ ih => simp only [nonQpuTargetMsgs, Straight.gateSlots]; omega
+  | recordGate _ _ _ _ ih =>
+    simp only [nonQpuTargetMsgs, Straight.gateSlots]
+    split_ifs
+    · simp only [List.length_cons]; omega
+    · omega
+  | measure _ _ ih => exact ih
+
+theorem nonQpuTargetCbits_le_gateSlots {n s e : Nat} (topo : DistTopology)
+    (q0 : Fin topo.numQpus) (p : Straight n s e) :
+    nonQpuTargetCbits topo q0 p ≤ p.gateSlots :=
+  ((List.dedup_sublist _).length_le).trans (nonQpuTargetMsgs_length_le_gateSlots topo q0 p)
+
+theorem nonQpuTargetMsgs_eq_nil_of_owner {n s e : Nat} (topo : DistTopology)
+    (q0 : Fin topo.numQpus) (p : Straight n s e) (h : RecordTargetOnQpu topo q0 p) :
+    nonQpuTargetMsgs topo q0 p = [] := by
+  induction p with
+  | done => rfl
+  | gate _ _ ih => simp only [RecordTargetOnQpu] at h; exact ih h
+  | measure _ _ ih => simp only [RecordTargetOnQpu] at h; exact ih h
+  | recordGate _ _ _ _ ih =>
+    simp only [RecordTargetOnQpu] at h
+    simp only [nonQpuTargetMsgs, h.1, ne_eq, not_true_eq_false, ↓reduceIte]
+    exact ih h.2
+
+theorem nonQpuTargetCbits_eq_zero_of_owner {n s e : Nat} (topo : DistTopology)
+    (q0 : Fin topo.numQpus) (p : Straight n s e) (h : RecordTargetOnQpu topo q0 p) :
+    nonQpuTargetCbits topo q0 p = 0 := by
+  simp [nonQpuTargetCbits, nonQpuTargetMsgs_eq_nil_of_owner topo q0 p h]
+
+theorem nonQpuTargetCbits_eq_zero_of_onQpu {n s e : Nat} (topo : DistTopology)
+    (q0 : Fin topo.numQpus) (p : Straight n s e) (h : StraightOnQpu topo q0 p) :
+    nonQpuTargetCbits topo q0 p = 0 := by
+  apply nonQpuTargetCbits_eq_zero_of_owner
+  induction p with
+  | done => unfold RecordTargetOnQpu; trivial
+  | gate _ _ ih => simp only [StraightOnQpu] at h; simp only [RecordTargetOnQpu]; exact ih h.2
+  | measure _ _ ih => simp only [StraightOnQpu] at h; simp only [RecordTargetOnQpu]; exact ih h
+  | recordGate _ _ g _ ih =>
+    simp only [StraightOnQpu] at h
+    simp only [RecordTargetOnQpu]
+    exact ⟨h.1 (gateTarget g) (gateTarget_mem_gateWires g), ih h.2⟩
+
+theorem nonQpuTargetMsgs_mem_spec {n s e : Nat} (topo : DistTopology) (q0 : Fin topo.numQpus)
+    (p : Straight n s e) {k dq : Nat} (hm : (k, dq) ∈ nonQpuTargetMsgs topo q0 p) :
+    k < e ∧ dq < topo.numQpus ∧ dq ≠ q0.val := by
+  induction p with
+  | done => simp [nonQpuTargetMsgs] at hm
+  | gate _ _ ih => exact ih hm
+  | measure _ _ ih => exact ih hm
+  | recordGate i _ g next ih =>
+    simp only [nonQpuTargetMsgs] at hm
+    by_cases hne : topo.owner (gateTarget g) ≠ q0
+    · rw [if_pos hne, List.mem_cons] at hm
+      rcases hm with heq | hrest
+      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+        exact ⟨Nat.lt_of_lt_of_le i.isLt next.cursor_mono, (topo.owner (gateTarget g)).isLt,
+          fun h => hne (Fin.ext h)⟩
+      · exact ih hrest
+    · rw [if_neg hne] at hm
+      exact ih hm
+
+theorem nonQpuTargetCbits_le_of_subset {n s e : Nat} (topo : DistTopology)
+    (q0 : Fin topo.numQpus) (p : Straight n s e) (S : Finset (Nat × Nat))
+    (hS : ∀ x ∈ nonQpuTargetMsgs topo q0 p, x ∈ S) :
+    nonQpuTargetCbits topo q0 p ≤ S.card := by
+  classical
+  unfold nonQpuTargetCbits
+  rw [← List.card_toFinset]
+  exact Finset.card_le_card (fun x hx => hS x (List.mem_toFinset.mp hx))
+
+theorem nonQpuTargetCbits_le_of_recordSubset {n s e : Nat} (topo : DistTopology)
+    (q0 : Fin topo.numQpus) (p : Straight n s e) (R : Finset Nat)
+    (hR : ∀ k dq, (k, dq) ∈ nonQpuTargetMsgs topo q0 p → k ∈ R) :
+    nonQpuTargetCbits topo q0 p ≤ R.card * (topo.numQpus - 1) := by
+  classical
+  let D : Finset Nat :=
+    ((Finset.univ : Finset (Fin topo.numQpus)).erase q0).map ⟨Fin.val, Fin.val_injective⟩
+  have hsub : ∀ x ∈ nonQpuTargetMsgs topo q0 p, x ∈ R ×ˢ D := by
+    rintro ⟨k, dq⟩ hm
+    obtain ⟨_, hdq_lt, hdq_ne⟩ := nonQpuTargetMsgs_mem_spec topo q0 p hm
+    refine Finset.mem_product.mpr ⟨hR k dq hm, Finset.mem_map.mpr ?_⟩
+    exact ⟨⟨dq, hdq_lt⟩, Finset.mem_erase.mpr ⟨fun h => hdq_ne (congrArg Fin.val h), Finset.mem_univ _⟩, rfl⟩
+  refine (nonQpuTargetCbits_le_of_subset topo q0 p (R ×ˢ D) hsub).trans ?_
+  rw [Finset.card_product]
+  have hD : D.card = topo.numQpus - 1 := by
+    dsimp only [D]
+    rw [Finset.card_map, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_fin]
+  rw [hD]
+
+theorem castStart_recordOwners {n s₁ s₂ e : Nat} (qpus : QpuLayout) (h : s₁ = s₂)
+    (measOwners : Fin s₂ → Option Nat) (p : DistributedStraight n s₁ e) :
+    (castStart h p).recordOwners qpus measOwners =
+      p.recordOwners qpus (fun i => measOwners ⟨i.val, h ▸ i.isLt⟩) := by
+  subst h; rfl
+
+theorem castStart_crossQpuMsgs {n s₁ s₂ e : Nat} (qpus : QpuLayout) (h : s₁ = s₂)
+    (measOwners : Fin s₂ → Option Nat) (p : DistributedStraight n s₁ e) :
+    (castStart h p).crossQpuMsgs qpus measOwners =
+      p.crossQpuMsgs qpus (fun i => measOwners ⟨i.val, h ▸ i.isLt⟩) := by
+  subst h; rfl
+
+theorem compiledIdxMap_castLE {n s e : Nat} (topo : DistTopology) (p : Straight n s e)
+    (cur : Nat) (idxMap : Fin s → Fin cur) (i : Fin s) :
+    (compiledIdxMap topo p cur idxMap (Fin.castLE p.cursor_mono i)).val = (idxMap i).val := by
+  induction p generalizing cur with
+  | done => rfl
+  | gate tg next ih =>
+    simp only [compiledIdxMap, Fin.val_cast]
+    exact ih (cur + gateExtraMeas topo (templateSlotGate tg))
+      (shiftIdxMap (gateExtraMeas topo (templateSlotGate tg)) idxMap) i
+  | recordGate _ _ g next ih =>
+    simp only [compiledIdxMap, Fin.val_cast]
+    exact ih (cur + gateExtraMeas topo g)
+      (shiftIdxMap (gateExtraMeas topo g) idxMap) i
+  | measure w next ih =>
+    simp only [compiledIdxMap, Fin.val_cast]
+    have h := ih (cur + 1) (extendIdxMap idxMap) i.castSucc
+    simpa [extendIdxMap] using h
+
+/-- Remap a `(recordIdx, dstQpu)` message through an index map `f : Fin e → Fin m`. -/
+def mapMsg {e m : Nat} (f : Fin e → Fin m) (x : Nat × Nat) : Nat × Nat :=
+  if h : x.1 < e then ((f ⟨x.1, h⟩).val, x.2) else x
+
+theorem recordGate_crossQpuMsgs_decomp {n s e : Nat} (qpus : QpuLayout)
+    (measOwners : Fin s → Option Nat) (i : Fin s) (v : Bool) (g : Gate)
+    (next : DistributedStraight n s e) :
+    ∃ W : Finset (Nat × Nat), W.card ≤ 1 ∧
+      ∀ x ∈ (DistributedStraight.recordGate i v g next).crossQpuMsgs qpus measOwners,
+        x ∈ W ∨ x ∈ next.crossQpuMsgs qpus measOwners := by
+  classical
+  simp only [DistributedStraight.crossQpuMsgs]
+  cases hmo : measOwners i with
+  | none => exact ⟨∅, by simp, fun x hx => Or.inr hx⟩
+  | some sq =>
+    cases hgo : gateOwner? qpus g with
+    | none => exact ⟨∅, by simp, fun x hx => Or.inr hx⟩
+    | some dq =>
+      by_cases hne : sq ≠ dq
+      · refine ⟨{(i.val, dq)}, by simp, fun x hx => ?_⟩
+        simp only [if_pos hne, List.mem_cons] at hx
+        rcases hx with rfl | hrest
+        · exact Or.inl (Finset.mem_singleton_self _)
+        · exact Or.inr hrest
+      · exact ⟨∅, by simp, fun x hx => by simp only [if_neg hne] at hx; exact Or.inr hx⟩
+
+theorem SlotOp.emit_crossQpuMsgs {n cur e : Nat} (qpus : QpuLayout)
+    (measOwners : Fin cur → Option Nat) (op : SlotOp n cur)
+    (next : DistributedStraight n cur e) :
+    (op.emit next).crossQpuMsgs qpus measOwners =
+      (op.emit .done).crossQpuMsgs qpus measOwners ++ next.crossQpuMsgs qpus measOwners := by
+  cases op with
+  | template tg => rfl
+  | record i v g =>
+    simp only [SlotOp.emit, DistributedStraight.crossQpuMsgs]
+    cases measOwners i <;> cases gateOwner? qpus g <;> simp
+    split_ifs <;> rfl
+
+private theorem catWrap1_crossQpuMsgs_decomp {n cur e : Nat} (qpus : QpuLayout)
+    (a₁ a₂ c : Wire) (innerOp : SlotOp n (cur + 1))
+    (next : DistributedStraight n (cur + 2) e)
+    (measOwners : Fin cur → Option Nat) :
+    let mo1 := Fin.lastCases (wireOwner? qpus a₁) measOwners
+    let mo2 := Fin.lastCases (wireOwner? qpus a₂) mo1
+    ∃ W : Finset (Nat × Nat), W.card ≤ 2 ∧
+      ∀ x ∈ (catWrap1 a₁ a₂ c innerOp next).crossQpuMsgs qpus measOwners,
+        x ∈ W ∨
+        x ∈ (innerOp.emit .done).crossQpuMsgs qpus mo1 ∨
+        x ∈ next.crossQpuMsgs qpus mo2 := by
+  classical
+  dsimp only
+  set mo1 : Fin (cur + 1) → Option Nat := Fin.lastCases (wireOwner? qpus a₁) measOwners
+  set mo2 : Fin (cur + 2) → Option Nat := Fin.lastCases (wireOwner? qpus a₂) mo1
+  obtain ⟨W1, hW1, h1⟩ := recordGate_crossQpuMsgs_decomp qpus mo1 (Fin.last cur) true (.X a₂)
+    (innerOp.emit (.measure a₂ (.gate (.literal (.H c))
+      (.recordGate (Fin.last (cur + 1)) true (.X c) (.gate (.literal (.H c)) next)))))
+  obtain ⟨W2, hW2, h2⟩ := recordGate_crossQpuMsgs_decomp qpus mo2 (Fin.last (cur + 1)) true (.X c)
+    (.gate (.literal (.H c)) next)
+  refine ⟨W1 ∪ W2, (Finset.card_union_le W1 W2).trans (by omega), fun x hx => ?_⟩
+  simp only [catWrap1, DistributedStraight.crossQpuMsgs] at hx
+  rcases h1 x hx with hx1 | hx1
+  · exact Or.inl (Finset.mem_union_left _ hx1)
+  · rw [SlotOp.emit_crossQpuMsgs, List.mem_append] at hx1
+    rcases hx1 with hinner | htail
+    · exact Or.inr (Or.inl hinner)
+    · simp only [DistributedStraight.crossQpuMsgs] at htail
+      rcases h2 x htail with hx2 | hx2
+      · exact Or.inl (Finset.mem_union_right _ hx2)
+      · exact Or.inr (Or.inr hx2)
+
+private theorem catWrap2_crossQpuMsgs_decomp {n cur e : Nat} (qpus : QpuLayout)
+    (a₁ a₂ c₁ b₁ b₂ c₂ : Wire) (innerOp : SlotOp n (cur + 2))
+    (next : DistributedStraight n (cur + 4) e)
+    (measOwners : Fin cur → Option Nat) :
+    let mo1 := Fin.lastCases (wireOwner? qpus a₁) measOwners
+    let mo2 := Fin.lastCases (wireOwner? qpus b₁) mo1
+    let mo3 := Fin.lastCases (wireOwner? qpus b₂) mo2
+    let mo4 := Fin.lastCases (wireOwner? qpus a₂) mo3
+    ∃ W : Finset (Nat × Nat), W.card ≤ 4 ∧
+      ∀ x ∈ (catWrap2 a₁ a₂ c₁ b₁ b₂ c₂ innerOp next).crossQpuMsgs qpus measOwners,
+        x ∈ W ∨
+        x ∈ (innerOp.emit .done).crossQpuMsgs qpus mo2 ∨
+        x ∈ next.crossQpuMsgs qpus mo4 := by
+  classical
+  dsimp only
+  set mo1 : Fin (cur + 1) → Option Nat := Fin.lastCases (wireOwner? qpus a₁) measOwners
+  set mo2 : Fin (cur + 2) → Option Nat := Fin.lastCases (wireOwner? qpus b₁) mo1
+  set mo3 : Fin (cur + 3) → Option Nat := Fin.lastCases (wireOwner? qpus b₂) mo2
+  set mo4 : Fin (cur + 4) → Option Nat := Fin.lastCases (wireOwner? qpus a₂) mo3
+  set tail4 : DistributedStraight n (cur + 4) e := .gate (.literal (.H c₁)) next
+  set tail3 : DistributedStraight n (cur + 3) e :=
+    .gate (.literal (.H c₂)) (.measure a₂ (.gate (.literal (.H c₁))
+      (.recordGate (Fin.last (cur + 3)) true (.X c₁) tail4)))
+  set tail2 : DistributedStraight n (cur + 2) e :=
+    innerOp.emit (.measure b₂ (.gate (.literal (.H c₂))
+      (.recordGate (Fin.last (cur + 2)) true (.X c₂) tail3)))
+  set tail1 : DistributedStraight n (cur + 1) e :=
+    .epr b₁ b₂ (.gate (.literal (.CX c₂ b₁)) (.gate (.literal (.H b₁))
+      (.measure b₁ (.recordGate (Fin.last (cur + 1)) true (.X b₂) tail2))))
+  obtain ⟨W1, hW1, h1⟩ := recordGate_crossQpuMsgs_decomp qpus mo1 (Fin.last cur) true (.X a₂) tail1
+  obtain ⟨W2, hW2, h2⟩ := recordGate_crossQpuMsgs_decomp qpus mo2 (Fin.last (cur + 1)) true (.X b₂) tail2
+  obtain ⟨W3, hW3, h3⟩ := recordGate_crossQpuMsgs_decomp qpus mo3 (Fin.last (cur + 2)) true (.X c₂) tail3
+  obtain ⟨W4, hW4, h4⟩ := recordGate_crossQpuMsgs_decomp qpus mo4 (Fin.last (cur + 3)) true (.X c₁) tail4
+  refine ⟨(W1 ∪ W2) ∪ (W3 ∪ W4), ?_, fun x hx => ?_⟩
+  · have hc12 := Finset.card_union_le W1 W2
+    have hc34 := Finset.card_union_le W3 W4
+    have hc := Finset.card_union_le (W1 ∪ W2) (W3 ∪ W4)
+    omega
+  · simp only [catWrap2, DistributedStraight.crossQpuMsgs] at hx
+    rcases h1 x hx with hx1 | hx1
+    · exact Or.inl (Finset.mem_union_left _ (Finset.mem_union_left _ hx1))
+    · simp only [tail1, DistributedStraight.crossQpuMsgs] at hx1
+      rcases h2 x hx1 with hx2 | hx2
+      · exact Or.inl (Finset.mem_union_left _ (Finset.mem_union_right _ hx2))
+      · dsimp only [tail2] at hx2
+        rw [SlotOp.emit_crossQpuMsgs, List.mem_append] at hx2
+        rcases hx2 with hinner | htail
+        · exact Or.inr (Or.inl hinner)
+        · simp only [DistributedStraight.crossQpuMsgs] at htail
+          rcases h3 x htail with hx3 | hx3
+          · exact Or.inl (Finset.mem_union_right _ (Finset.mem_union_left _ hx3))
+          · simp only [tail3, DistributedStraight.crossQpuMsgs] at hx3
+            rcases h4 x hx3 with hx4 | hx4
+            · exact Or.inl (Finset.mem_union_right _ (Finset.mem_union_right _ hx4))
+            · simp only [tail4, DistributedStraight.crossQpuMsgs] at hx4
+              exact Or.inr (Or.inr hx4)
+
+private theorem innerOp_record_mem_spec {n cur cur' : Nat} (topo : DistTopology)
+    (op : SlotOp n cur) (hle : cur ≤ cur') (g' : Gate)
+    (mo : Fin cur' → Option Nat) (measOwners : Fin cur → Option Nat)
+    (hmo : ∀ j : Fin cur, mo ⟨j.val, Nat.lt_of_lt_of_le j.isLt hle⟩ = measOwners j)
+    (hgo : gateOwner? topo.layout g' = some (topo.owner (gateTarget op.rawGate)).val)
+    {x : Nat × Nat}
+    (hx : x ∈ (((op.shift hle).mapGate (fun _ => g')).emit .done).crossQpuMsgs topo.layout mo) :
+    ∃ idx v g, op = .record idx v g ∧
+      measOwners idx ≠ some (topo.owner (gateTarget g)).val ∧
+      (measOwners idx).isSome ∧
+      x = (idx.val, (topo.owner (gateTarget g)).val) := by
+  cases op with
+  | template tg =>
+    cases tg <;> simp [SlotOp.shift, SlotOp.mapGate, SlotOp.emit, DistributedStraight.crossQpuMsgs] at hx
+  | record idx v g =>
+    simp only [SlotOp.shift, SlotOp.mapGate, SlotOp.emit, SlotOp.rawGate,
+      DistributedStraight.crossQpuMsgs, hmo idx, hgo] at hx
+    cases hmi : measOwners idx with
+    | none => rw [hmi] at hx; simp at hx
+    | some sq =>
+      rw [hmi] at hx
+      dsimp only at hx
+      by_cases hne : sq ≠ (topo.owner (gateTarget g)).val
+      · rw [if_pos hne, List.mem_singleton] at hx
+        exact ⟨idx, v, g, rfl, fun h => hne (Option.some.inj (hmi.symm.trans h)), by rw [hmi]; rfl, hx⟩
+      · rw [if_neg hne] at hx; simp at hx
+
+private theorem directOp_record_mem_spec {n cur : Nat} (topo : DistTopology)
+    (op : SlotOp n cur) (measOwners : Fin cur → Option Nat)
+    (hgo : gateOwner? topo.layout op.rawGate = some (topo.owner (gateTarget op.rawGate)).val)
+    {x : Nat × Nat}
+    (hx : x ∈ (op.emit .done).crossQpuMsgs topo.layout measOwners) :
+    ∃ idx v g, op = .record idx v g ∧
+      measOwners idx ≠ some (topo.owner (gateTarget g)).val ∧
+      (measOwners idx).isSome ∧
+      x = (idx.val, (topo.owner (gateTarget g)).val) := by
+  cases op with
+  | template tg =>
+    simp [SlotOp.emit, DistributedStraight.crossQpuMsgs] at hx
+  | record idx v g =>
+    simp only [SlotOp.rawGate] at hgo
+    simp only [SlotOp.emit, DistributedStraight.crossQpuMsgs, hgo] at hx
+    cases hmi : measOwners idx with
+    | none => rw [hmi] at hx; simp at hx
+    | some sq =>
+      rw [hmi] at hx
+      dsimp only at hx
+      by_cases hne : sq ≠ (topo.owner (gateTarget g)).val
+      · rw [if_pos hne, List.mem_singleton] at hx
+        exact ⟨idx, v, g, rfl, fun h => hne (Option.some.inj (hmi.symm.trans h)), by rw [hmi]; rfl, hx⟩
+      · rw [if_neg hne] at hx; simp at hx
+
+theorem compileSlot_crossQpuMsgs_decomp {n cur e : Nat} (topo : DistTopology)
+    (op : SlotOp n cur)
+    (hunder : ∀ w ∈ gateWires op.rawGate, w < topo.dataLimit)
+    (next : DistributedStraight n (cur + gateExtraMeas topo op.rawGate) e)
+    (measOwners : Fin cur → Option Nat) :
+    ∃ (W : Finset (Nat × Nat)) (mo' : Fin (cur + gateExtraMeas topo op.rawGate) → Option Nat),
+      W.card ≤ 2 * gateEprCost topo op.rawGate ∧
+      (∀ j : Fin cur, mo' ⟨j.val, Nat.lt_of_lt_of_le j.isLt (Nat.le_add_right _ _)⟩ = measOwners j) ∧
+      ∀ x ∈ (compileSlot topo op next).crossQpuMsgs topo.layout measOwners,
+        x ∈ W ∨
+        (∃ idx v g, op = .record idx v g ∧
+          measOwners idx ≠ some (topo.owner (gateTarget g)).val ∧
+          (measOwners idx).isSome ∧
+          x = (idx.val, (topo.owner (gateTarget g)).val)) ∨
+        x ∈ next.crossQpuMsgs topo.layout mo' := by
+  unfold compileSlot
+  split
+  · rename_i t hg
+    have ht : t < topo.dataLimit := hunder t (by simp [hg, gateWires])
+    have hgo : gateOwner? topo.layout op.rawGate = some (topo.owner (gateTarget op.rawGate)).val := by
+      rw [hg]; exact topo.wireOwner?_data ht
+    have h0 : gateExtraMeas topo op.rawGate = 0 := by simp [gateExtraMeas, gateEprCost, hg]
+    refine ⟨∅, fun j => measOwners ⟨j.val, by omega⟩, by simp [gateEprCost, hg],
+      fun j => rfl, fun x hx => ?_⟩
+    rw [SlotOp.emit_crossQpuMsgs, List.mem_append, castStart_crossQpuMsgs] at hx
+    rcases hx with h1 | h2
+    · exact Or.inr (Or.inl (directOp_record_mem_spec topo op measOwners hgo h1))
+    · exact Or.inr (Or.inr h2)
+  · rename_i t hg
+    have ht : t < topo.dataLimit := hunder t (by simp [hg, gateWires])
+    have hgo : gateOwner? topo.layout op.rawGate = some (topo.owner (gateTarget op.rawGate)).val := by
+      rw [hg]; exact topo.wireOwner?_data ht
+    have h0 : gateExtraMeas topo op.rawGate = 0 := by simp [gateExtraMeas, gateEprCost, hg]
+    refine ⟨∅, fun j => measOwners ⟨j.val, by omega⟩, by simp [gateEprCost, hg],
+      fun j => rfl, fun x hx => ?_⟩
+    rw [SlotOp.emit_crossQpuMsgs, List.mem_append, castStart_crossQpuMsgs] at hx
+    rcases hx with h1 | h2
+    · exact Or.inr (Or.inl (directOp_record_mem_spec topo op measOwners hgo h1))
+    · exact Or.inr (Or.inr h2)
+  · rename_i dir k t hg
+    have ht : t < topo.dataLimit := hunder t (by simp [hg, gateWires])
+    have hgo : gateOwner? topo.layout op.rawGate = some (topo.owner (gateTarget op.rawGate)).val := by
+      rw [hg]; exact topo.wireOwner?_data ht
+    have h0 : gateExtraMeas topo op.rawGate = 0 := by simp [gateExtraMeas, gateEprCost, hg]
+    refine ⟨∅, fun j => measOwners ⟨j.val, by omega⟩, by simp [gateEprCost, hg],
+      fun j => rfl, fun x hx => ?_⟩
+    rw [SlotOp.emit_crossQpuMsgs, List.mem_append, castStart_crossQpuMsgs] at hx
+    rcases hx with h1 | h2
+    · exact Or.inr (Or.inl (directOp_record_mem_spec topo op measOwners hgo h1))
+    · exact Or.inr (Or.inr h2)
+  · rename_i c t hg
+    have hc : c < topo.dataLimit := hunder c (by simp [hg, gateWires])
+    split_ifs with hct
+    · have hgo : gateOwner? topo.layout op.rawGate = some (topo.owner (gateTarget op.rawGate)).val := by
+        rw [hg]; simp only [gateTarget]; change wireOwner? topo.layout c = _; rw [topo.wireOwner?_data hc, hct]
+      have h0 : gateExtraMeas topo op.rawGate = 0 := by simp [gateExtraMeas, gateEprCost, hg, hct]
+      refine ⟨∅, fun j => measOwners ⟨j.val, by omega⟩, by simp [gateEprCost, hg, hct],
+        fun j => rfl, fun x hx => ?_⟩
+      rw [SlotOp.emit_crossQpuMsgs, List.mem_append, castStart_crossQpuMsgs] at hx
+      rcases hx with h1 | h2
+      · exact Or.inr (Or.inl (directOp_record_mem_spec topo op measOwners hgo h1))
+      · exact Or.inr (Or.inr h2)
+    · have h2 : gateExtraMeas topo op.rawGate = 2 := by simp [gateExtraMeas, gateEprCost, hg, hct]
+      obtain ⟨W, hW, hcw⟩ := catWrap1_crossQpuMsgs_decomp topo.layout
+        (topo.comm0 (topo.owner c)) (topo.comm0 (topo.owner t)) c
+        ((op.shift (Nat.le_succ cur)).mapGate (fun _ => .CX (topo.comm0 (topo.owner t)) t))
+        (castStart (by simp [gateExtraMeas, gateEprCost, hg, hct]) next) measOwners
+      set mo1 : Fin (cur + 1) → Option Nat :=
+        Fin.lastCases (wireOwner? topo.layout (topo.comm0 (topo.owner c))) measOwners
+      set mo2 : Fin (cur + 2) → Option Nat :=
+        Fin.lastCases (wireOwner? topo.layout (topo.comm0 (topo.owner t))) mo1
+      refine ⟨W, fun j => mo2 ⟨j.val, by omega⟩, by simp [gateEprCost, hg, hct]; exact hW,
+        fun j => by
+          change mo2 j.castSucc.castSucc = measOwners j
+          simp only [mo2, mo1, Fin.lastCases_castSucc],
+        fun x hx => ?_⟩
+      rcases hcw x hx with hxW | hxIn | hxNext
+      · exact Or.inl hxW
+      · refine Or.inr (Or.inl (innerOp_record_mem_spec topo op (Nat.le_succ cur)
+          (.CX (topo.comm0 (topo.owner t)) t) mo1 measOwners
+          (fun j => Fin.lastCases_castSucc j) ?_ hxIn))
+        rw [hg]; exact topo.wireOwner?_comm0 (topo.owner t)
+      · rw [castStart_crossQpuMsgs] at hxNext
+        exact Or.inr (Or.inr hxNext)
+  · rename_i a b t hg
+    have ha : a < topo.dataLimit := hunder a (by simp [hg, gateWires])
+    split_ifs with hat hbt1 hbt2
+    · have hgo : gateOwner? topo.layout op.rawGate = some (topo.owner (gateTarget op.rawGate)).val := by
+        rw [hg]; simp only [gateTarget]; change wireOwner? topo.layout a = _; rw [topo.wireOwner?_data ha, hat]
+      have h0 : gateExtraMeas topo op.rawGate = 0 := by simp [gateExtraMeas, gateEprCost, hg, hat, hbt1]
+      refine ⟨∅, fun j => measOwners ⟨j.val, by omega⟩, by simp [gateEprCost, hg, hat, hbt1],
+        fun j => rfl, fun x hx => ?_⟩
+      rw [SlotOp.emit_crossQpuMsgs, List.mem_append, castStart_crossQpuMsgs] at hx
+      rcases hx with h1 | h2
+      · exact Or.inr (Or.inl (directOp_record_mem_spec topo op measOwners hgo h1))
+      · exact Or.inr (Or.inr h2)
+    · have h2 : gateExtraMeas topo op.rawGate = 2 := by simp [gateExtraMeas, gateEprCost, hg, hat, hbt1]
+      obtain ⟨W, hW, hcw⟩ := catWrap1_crossQpuMsgs_decomp topo.layout
+        (topo.comm0 (topo.owner b)) (topo.comm0 (topo.owner t)) b
+        ((op.shift (Nat.le_succ cur)).mapGate (fun _ => .CCX a (topo.comm0 (topo.owner t)) t))
+        (castStart (by simp [gateExtraMeas, gateEprCost, hg, hat, hbt1]) next) measOwners
+      set mo1 : Fin (cur + 1) → Option Nat :=
+        Fin.lastCases (wireOwner? topo.layout (topo.comm0 (topo.owner b))) measOwners
+      set mo2 : Fin (cur + 2) → Option Nat :=
+        Fin.lastCases (wireOwner? topo.layout (topo.comm0 (topo.owner t))) mo1
+      refine ⟨W, fun j => mo2 ⟨j.val, by omega⟩, by simp [gateEprCost, hg, hat, hbt1]; exact hW,
+        fun j => by
+          change mo2 j.castSucc.castSucc = measOwners j
+          simp only [mo2, mo1, Fin.lastCases_castSucc],
+        fun x hx => ?_⟩
+      rcases hcw x hx with hxW | hxIn | hxNext
+      · exact Or.inl hxW
+      · refine Or.inr (Or.inl (innerOp_record_mem_spec topo op (Nat.le_succ cur)
+          (.CCX a (topo.comm0 (topo.owner t)) t) mo1 measOwners
+          (fun j => Fin.lastCases_castSucc j) ?_ hxIn))
+        rw [hg]; simp only [gateTarget]; change wireOwner? topo.layout a = _
+        rw [topo.wireOwner?_data ha, hat]
+      · rw [castStart_crossQpuMsgs] at hxNext
+        exact Or.inr (Or.inr hxNext)
+    · have h2 : gateExtraMeas topo op.rawGate = 2 := by simp [gateExtraMeas, gateEprCost, hg, hat, hbt2]
+      obtain ⟨W, hW, hcw⟩ := catWrap1_crossQpuMsgs_decomp topo.layout
+        (topo.comm0 (topo.owner a)) (topo.comm0 (topo.owner t)) a
+        ((op.shift (Nat.le_succ cur)).mapGate (fun _ => .CCX (topo.comm0 (topo.owner t)) b t))
+        (castStart (by simp [gateExtraMeas, gateEprCost, hg, hat, hbt2]) next) measOwners
+      set mo1 : Fin (cur + 1) → Option Nat :=
+        Fin.lastCases (wireOwner? topo.layout (topo.comm0 (topo.owner a))) measOwners
+      set mo2 : Fin (cur + 2) → Option Nat :=
+        Fin.lastCases (wireOwner? topo.layout (topo.comm0 (topo.owner t))) mo1
+      refine ⟨W, fun j => mo2 ⟨j.val, by omega⟩, by simp [gateEprCost, hg, hat, hbt2]; exact hW,
+        fun j => by
+          change mo2 j.castSucc.castSucc = measOwners j
+          simp only [mo2, mo1, Fin.lastCases_castSucc],
+        fun x hx => ?_⟩
+      rcases hcw x hx with hxW | hxIn | hxNext
+      · exact Or.inl hxW
+      · refine Or.inr (Or.inl (innerOp_record_mem_spec topo op (Nat.le_succ cur)
+          (.CCX (topo.comm0 (topo.owner t)) b t) mo1 measOwners
+          (fun j => Fin.lastCases_castSucc j) ?_ hxIn))
+        rw [hg]; exact topo.wireOwner?_comm0 (topo.owner t)
+      · rw [castStart_crossQpuMsgs] at hxNext
+        exact Or.inr (Or.inr hxNext)
+    · have h4 : gateExtraMeas topo op.rawGate = 4 := by simp [gateExtraMeas, gateEprCost, hg, hat, hbt2]
+      obtain ⟨W, hW, hcw⟩ := catWrap2_crossQpuMsgs_decomp topo.layout
+        (topo.comm0 (topo.owner a)) (topo.comm0 (topo.owner t)) a
+        (topo.comm1 (topo.owner b)) (topo.comm1 (topo.owner t)) b
+        ((op.shift (by omega : cur ≤ cur + 2)).mapGate
+          (fun _ => .CCX (topo.comm0 (topo.owner t)) (topo.comm1 (topo.owner t)) t))
+        (castStart (by simp [gateExtraMeas, gateEprCost, hg, hat, hbt2]) next) measOwners
+      set mo1 : Fin (cur + 1) → Option Nat :=
+        Fin.lastCases (wireOwner? topo.layout (topo.comm0 (topo.owner a))) measOwners
+      set mo2 : Fin (cur + 2) → Option Nat :=
+        Fin.lastCases (wireOwner? topo.layout (topo.comm1 (topo.owner b))) mo1
+      set mo3 : Fin (cur + 3) → Option Nat :=
+        Fin.lastCases (wireOwner? topo.layout (topo.comm1 (topo.owner t))) mo2
+      set mo4 : Fin (cur + 4) → Option Nat :=
+        Fin.lastCases (wireOwner? topo.layout (topo.comm0 (topo.owner t))) mo3
+      refine ⟨W, fun j => mo4 ⟨j.val, by omega⟩, by simp [gateEprCost, hg, hat, hbt2]; exact hW,
+        fun j => by
+          change mo4 j.castSucc.castSucc.castSucc.castSucc = measOwners j
+          simp only [mo4, mo3, mo2, mo1, Fin.lastCases_castSucc],
+        fun x hx => ?_⟩
+      rcases hcw x hx with hxW | hxIn | hxNext
+      · exact Or.inl hxW
+      · refine Or.inr (Or.inl (innerOp_record_mem_spec topo op (by omega : cur ≤ cur + 2)
+          (.CCX (topo.comm0 (topo.owner t)) (topo.comm1 (topo.owner t)) t) mo2 measOwners
+          (fun j => by
+            change mo2 j.castSucc.castSucc = measOwners j
+            simp only [mo2, mo1, Fin.lastCases_castSucc])
+          ?_ hxIn))
+        rw [hg]; exact topo.wireOwner?_comm0 (topo.owner t)
+      · rw [castStart_crossQpuMsgs] at hxNext
+        exact Or.inr (Or.inr hxNext)
+
+theorem compileStraight_crossQpuMsgs_decomp {n s e : Nat} (topo : DistTopology)
+    (p : Straight n s e) (cur : Nat) (idxMap : Fin s → Fin cur)
+    (origOwners : Fin s → Fin topo.numQpus)
+    (measOwners : Fin cur → Option Nat)
+    (hmo : ∀ i : Fin s, measOwners (idxMap i) = some (origOwners i).val)
+    (hunder : StraightUnder topo.dataLimit p) :
+    ∃ W : Finset (Nat × Nat),
+      W.card ≤ 2 * compiledEpr topo p ∧
+      ∀ x ∈ (compileStraight topo p cur idxMap).crossQpuMsgs topo.layout measOwners,
+        x ∈ W ∨
+        x ∈ (straightCrossMsgs topo origOwners p).toFinset.image
+              (mapMsg (compiledIdxMap topo p cur idxMap)) := by
+  classical
+  induction p generalizing cur with
+  | done =>
+    exact ⟨∅, by simp [compiledEpr], fun x hx => by simp [compileStraight, DistributedStraight.crossQpuMsgs] at hx⟩
+  | gate tg next ih =>
+    simp only [StraightUnder] at hunder
+    set k := gateExtraMeas topo (templateSlotGate tg)
+    obtain ⟨W1, mo', hW1, hmo', hslot⟩ := compileSlot_crossQpuMsgs_decomp
+      (e := cur + compiledMeas topo (.gate tg next)) topo
+      (.template tg) hunder.1
+      ((compileStraight topo next (cur + k) (shiftIdxMap k idxMap)).castFinish
+        (by simp [compiledMeas, k, Nat.add_assoc]))
+      measOwners
+    have hmo_next : ∀ i : Fin _, mo' (shiftIdxMap k idxMap i) = some (origOwners i).val := by
+      intro i; rw [shiftIdxMap, hmo' (idxMap i), hmo i]
+    obtain ⟨W2, hW2, hrec⟩ := ih (cur + k) (shiftIdxMap k idxMap) origOwners mo' hmo_next hunder.2
+    have hmap : mapMsg (compiledIdxMap topo (.gate tg next) cur idxMap) =
+        mapMsg (compiledIdxMap topo next (cur + k) (shiftIdxMap k idxMap)) := by
+      funext x; simp [mapMsg, compiledIdxMap, k]
+    refine ⟨W1 ∪ W2, (Finset.card_union_le W1 W2).trans (by
+      simp only [compiledEpr, SlotOp.rawGate] at hW1 ⊢; omega), fun x hx => ?_⟩
+    simp only [compileStraight] at hx
+    rcases hslot x hx with hxW1 | ⟨_, _, _, hcontra, _, _, _⟩ | hxNext
+    · exact Or.inl (Finset.mem_union_left _ hxW1)
+    · cases hcontra
+    · rw [DistributedStraight.crossQpuMsgs_castFinish] at hxNext
+      rcases hrec x hxNext with hxW2 | hxImg
+      · exact Or.inl (Finset.mem_union_right _ hxW2)
+      · right; rw [hmap]; exact hxImg
+  | recordGate i v g next ih =>
+    simp only [StraightUnder] at hunder
+    set k := gateExtraMeas topo g
+    obtain ⟨W1, mo', hW1, hmo', hslot⟩ := compileSlot_crossQpuMsgs_decomp
+      (e := cur + compiledMeas topo (.recordGate i v g next)) topo
+      (.record (idxMap i) v g) hunder.1
+      ((compileStraight topo next (cur + k) (shiftIdxMap k idxMap)).castFinish
+        (by simp [compiledMeas, k, Nat.add_assoc]))
+      measOwners
+    have hmo_next : ∀ j : Fin _, mo' (shiftIdxMap k idxMap j) = some (origOwners j).val := by
+      intro j; rw [shiftIdxMap, hmo' (idxMap j), hmo j]
+    obtain ⟨W2, hW2, hrec⟩ := ih (cur + k) (shiftIdxMap k idxMap) origOwners mo' hmo_next hunder.2
+    have hmap : mapMsg (compiledIdxMap topo (.recordGate i v g next) cur idxMap) =
+        mapMsg (compiledIdxMap topo next (cur + k) (shiftIdxMap k idxMap)) := by
+      funext x; simp [mapMsg, compiledIdxMap, k]
+    refine ⟨W1 ∪ W2, (Finset.card_union_le W1 W2).trans (by
+      simp only [compiledEpr, SlotOp.rawGate] at hW1 ⊢; omega), fun x hx => ?_⟩
+    simp only [compileStraight] at hx
+    rcases hslot x hx with hxW1 | ⟨idx', v', g', heq, hne, _, rfl⟩ | hxNext
+    · exact Or.inl (Finset.mem_union_left _ hxW1)
+    · cases heq
+      right
+      rw [hmo i] at hne
+      have hne' : origOwners i ≠ topo.owner (gateTarget g) := fun h =>
+        hne (congrArg some (congrArg Fin.val h))
+      have hmem : (i.val, (topo.owner (gateTarget g)).val) ∈
+          straightCrossMsgs topo origOwners (.recordGate i v g next) := by
+        simp [straightCrossMsgs, hne']
+      refine Finset.mem_image.mpr ⟨(i.val, (topo.owner (gateTarget g)).val),
+        List.mem_toFinset.mpr hmem, ?_⟩
+      have hi : i.val < _ := Nat.lt_of_lt_of_le i.isLt next.cursor_mono
+      simp only [mapMsg, hi, ↓reduceDIte]
+      have hcl := compiledIdxMap_castLE topo (.recordGate i v g next) cur idxMap i
+      exact Prod.ext hcl rfl
+    · rw [DistributedStraight.crossQpuMsgs_castFinish] at hxNext
+      rcases hrec x hxNext with hxW2 | hxImg
+      · exact Or.inl (Finset.mem_union_right _ hxW2)
+      · right
+        rw [hmap]
+        obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hxImg
+        refine Finset.mem_image.mpr ⟨y, List.mem_toFinset.mpr ?_, rfl⟩
+        have hy' := List.mem_toFinset.mp hy
+        simp only [straightCrossMsgs]
+        split_ifs
+        · exact List.mem_cons_of_mem _ hy'
+        · exact hy'
+  | measure w next ih =>
+    simp only [StraightUnder] at hunder
+    let origNext : Fin (_ + 1) → Fin topo.numQpus := Fin.lastCases (topo.owner w) origOwners
+    let measNext : Fin (cur + 1) → Option Nat := Fin.lastCases (wireOwner? topo.layout w) measOwners
+    have hmo_next : ∀ j : Fin (_ + 1),
+        measNext (extendIdxMap idxMap j) = some (origNext j).val := by
+      intro j
+      refine Fin.lastCases ?_ ?_ j
+      · simp only [origNext, measNext, extendIdxMap, Fin.lastCases_last, topo.wireOwner?_data hunder.1]
+      · intro j'
+        simp only [origNext, measNext, extendIdxMap, Fin.lastCases_castSucc, hmo j']
+    obtain ⟨W, hW, hrec⟩ := ih (cur + 1) (extendIdxMap idxMap) origNext measNext hmo_next hunder.2
+    have hmap : mapMsg (compiledIdxMap topo (.measure w next) cur idxMap) =
+        mapMsg (compiledIdxMap topo next (cur + 1) (extendIdxMap idxMap)) := by
+      funext x; simp [mapMsg, compiledIdxMap]
+    refine ⟨W, hW, fun x hx => ?_⟩
+    simp only [compileStraight, DistributedStraight.crossQpuMsgs,
+      DistributedStraight.crossQpuMsgs_castFinish] at hx
+    rcases hrec x hx with hxW | hxImg
+    · exact Or.inl hxW
+    · right; rw [hmap]; exact hxImg
+
+/-- Tight compositional cross-QPU classical-bit bound for `compileStraight`:
+at most `2` wrapper cbits per EPR pair plus the intrinsic cross-QPU cbits of `p`. -/
+theorem compileStraight_crossQpuCbits_le {n e : Nat} (topo : DistTopology)
+    (p : Straight n 0 e) (hunder : StraightUnder topo.dataLimit p) :
+    (compileStraight topo p 0 Fin.elim0).crossQpuCbits topo.layout Fin.elim0 ≤
+      2 * compiledEpr topo p + straightCrossCbits topo Fin.elim0 p := by
+  classical
+  obtain ⟨W, hW, hsub⟩ := compileStraight_crossQpuMsgs_decomp topo p 0 Fin.elim0 Fin.elim0 Fin.elim0
+    (fun i => Fin.elim0 i) hunder
+  have hcb := DistributedStraight.crossQpuCbits_le_of_subset topo.layout Fin.elim0
+    (compileStraight topo p 0 Fin.elim0)
+    (W ∪ (straightCrossMsgs topo Fin.elim0 p).toFinset.image
+      (mapMsg (compiledIdxMap topo p 0 Fin.elim0)))
+    (fun x hx => by
+      rcases hsub x hx with h1 | h2
+      · exact Finset.mem_union_left _ h1
+      · exact Finset.mem_union_right _ h2)
+  refine hcb.trans ?_
+  calc (W ∪ (straightCrossMsgs topo Fin.elim0 p).toFinset.image
+            (mapMsg (compiledIdxMap topo p 0 Fin.elim0))).card
+      ≤ W.card + ((straightCrossMsgs topo Fin.elim0 p).toFinset.image
+            (mapMsg (compiledIdxMap topo p 0 Fin.elim0))).card := Finset.card_union_le _ _
+    _ ≤ W.card + (straightCrossMsgs topo Fin.elim0 p).toFinset.card :=
+          Nat.add_le_add_left Finset.card_image_le _
+    _ = W.card + straightCrossCbits topo Fin.elim0 p := by
+          unfold straightCrossCbits; rw [List.card_toFinset]
+    _ ≤ 2 * compiledEpr topo p + straightCrossCbits topo Fin.elim0 p :=
+          Nat.add_le_add_right hW _
+
 /-- Master generic certificate lifting theorem: compiles ANY verified
 single-QPU `StraightEntry` (`Certificate`) onto ANY multi-QPU `DistTopology`
 with ZERO T-model overhead, dedicated 2-port communication interfaces, realistic
@@ -2909,7 +3839,7 @@ theorem compileEntry_certificate (topo : DistTopology) (limits : DistributedLimi
     (hall : e.program.gateSlots + 6 * entBound ≤ allGatesBound)
     (hmeas : e.finalCursor + 2 * entBound ≤ measBound)
     (hrealT : sBounds.tModel + 3 * maxPhaseK * phase4Bound ≤ realisticTBound)
-    (hcbit : measBound * (topo.numQpus - 1) ≤ cbitBound)
+    (hcbit : 2 * entBound + straightCrossCbits topo Fin.elim0 e.program ≤ cbitBound)
     (hgateLim : allGatesBound ≤ limits.gateSlots)
     (hmeasLim : measBound ≤ limits.measurements)
     (htabLim : officialLimits.coefficientRows ≤ limits.coefficientRows)
@@ -2963,14 +3893,11 @@ theorem compileEntry_certificate (topo : DistTopology) (limits : DistributedLimi
     placed := hnetPlaced
     commBounds := topo.commPorts_peak_le
     cbitBounds := by
-      change (compileEntry topo e).program.crossQpuCbits topo.layout Fin.elim0 ≤ cbitBound
-      have hown := DistributedStraight.recordOwners_isSome_of_placed (measOwners := Fin.elim0)
-        (fun i => Fin.elim0 i) hplaced
-      have hcb := DistributedStraight.crossQpuCbits_le_mul_cursor topo.layout
-        (compileEntry topo e).program hown
-      rw [topo.layout_length] at hcb
-      refine hcb.trans ?_
-      exact (Nat.mul_le_mul_right _ (by rw [hcur_eq]; omega)).trans hcbit
+      change ((compileStraight topo e.program 0 Fin.elim0).castFinish (Nat.zero_add _)).crossQpuCbits
+        topo.layout Fin.elim0 ≤ cbitBound
+      rw [DistributedStraight.crossQpuCbits_castFinish]
+      have hcb := compileStraight_crossQpuCbits_le topo e.program hunder
+      omega
     resources := fun Q => by
       have horig := hcert.resources Q
       have ht_le : ((compileEntry topo e).instantiate Q).tCount ≤ sBounds.tModel := by

@@ -265,7 +265,7 @@ flowchart LR
 
 The active entrant in `ShorECDLP.Submission.Entrant.Main` compiles the Yukon #1 secp256k1 Shor submission (`Schedule27Actual`, `1,355` logical qubits, `159,375,397` T-model) onto **8 balanced QPUs** over an **`.allToAll`** optical switch with **`maxQubitsPerQpu = 172`** and **`maxCommQubitsPerQpu = 2`** — formally certified against both **`Track-M`** (`trackMediumLimits`: `≤ 200` qubits/QPU, `≤ 8` comm ports/QPU) and **`Open`** (`officialDistributedLimits`).
 
-Compared to single-QPU Yukon #1 and the earlier 4-QPU unbatched compiler, it achieves a **7.9× reduction** in per-QPU qubit capacity vs. single-QPU (and **2× smaller** than 4-QPU) while **simultaneously reducing inter-QPU entanglement by 5.6×** (`9,000,000,000 → 1,600,000,000` EPR pairs), with **`realisticTModel ≤ 160,000,000`** (within **`0.4%`** of `tModel = 159,375,397`).
+Compared to single-QPU Yukon #1 and the earlier 4-QPU unbatched compiler, it achieves a **7.9× reduction** in per-QPU qubit capacity vs. single-QPU (and **2× smaller** than 4-QPU) while **simultaneously reducing inter-QPU entanglement by 14.2×** (`9,000,000,000 → 635,000,000` EPR pairs; **2.52×** tighter via partition-aware `progEpr` + batched `clQromLoad`) and tightening cross-QPU classical communication by **49.5×** to **`≤ 1,570,000,000` cbits** (via `compileBatched_crossQpuCbits_le` + hub-QPU decomposition `2 × 635M + 300M`), with **`realisticTModel ≤ 160,000,000`** (within **`0.4%`** of `tModel = 159,375,397`).
 
 ### Shared-Control Cat-State Batched Compiler (`BatchedCompiler.lean`)
 
@@ -285,6 +285,16 @@ Total physical qubits: `1,371` (`1,355` logical data wires + `16` dedicated reus
 - **QPUs 1–4 (`172, 172, 171, 171` qubits, `2` comm ports each)**: four 64-bit limb-aligned slices pairing corresponding 64-bit limbs of `pointX` (`263..518`) and `pointY` (`580..835`) with arithmetic workspace.
 - **QPUs 5–7 (`171, 171, 171` qubits, `2` comm ports each)**: `hot8_1355` / `hot9_1355` measured-clear target banks and Y-blinding workspace.
 
+### Entrant Distributed Compiler & Tight-Bound Module Architecture
+
+| Module | Role & Key Proved Bounds |
+|---|---|
+| `ShorECDLP/Submission/Entrant/DistributedCompiler.lean` | Base per-gate distributed compiler, `DistTopology`, `straightCrossCbits`, and the hub-QPU decomposition theorem `straightCrossCbits_le_nonQpu`. |
+| `ShorECDLP/Submission/Entrant/BatchedCompiler.lean` | Shared-control cat-state batching pass (including batched `clQromLoad`), `compileBatched_crossQpuCbits_le` (`crossQpuCbits ≤ 2 * epr + straightCrossCbits`), and end-to-end certificate lifter `compileBatchedEntry_certificate`. |
+| `ShorECDLP/Submission/Entrant/ArithmeticEpr.lean` | Exact partition-aware `progEpr` model for `ECDSAAdd.Program` (proved equal to `compiledEpr` when `topo.owner q = topo.owner y`) plus tight bounds on `pmDivPhys`, `pmMulPhys`, `lowQSquare`, `exactRSub`, `windowedModAdd`, and `lowQCondNegY` — cutting certified `entanglement` by **2.52×** to `≤ 635,000,000` EPR pairs. |
+| `ShorECDLP/Submission/Entrant/CbitsBounds.lean` | Hub-QPU decomposition (`nonQpuMeas ≤ 25,000,000` and `nonQpuTargetCbits ≤ 275,000,000`) proving `straightCrossCbits_entry27_le ≤ 300,000,000`, which combines with `compileBatched_crossQpuCbits_le` to tighten `crossQpuCbits` by **49.5×** to `≤ 2 × 635,000,000 + 300,000,000 = 1,570,000,000`. |
+| `ShorECDLP/Submission/Entrant/Schedule27Distributed.lean` | Semantic 8-QPU partition (`topo8`), assembled `Track-M` + `Open` `DistributedCertificate`, and certified `DistributedBounds`. |
+
 ---
 
 ## 9. Side-by-Side Comparison: `NaiveDistributed` vs. `Schedule27Distributed`
@@ -299,14 +309,14 @@ Total physical qubits: `1,371` (`1,355` logical data wires + `16` dedicated reus
 | `maxCommQubitsPerQpu` | 513 | **2** |
 | `tModel` | 8,918,039,383,771,648 | **159,375,397** (exact Yukon #1 world record) |
 | `realisticTModel` | 8,918,039,823,181,944 | **≤ 160,000,000** (within `0.4%` of `tModel`) |
-| `allGates` | 3,620,864,829,683,712 | **≤ 1,010,000,000,000** |
-| `entanglement` (EPR pairs) | 26,624 | **≤ 1,600,000,000** |
-| `crossQpuCbits` | 53,248 *(exact `2 × 26,624`)* | **≤ 77,700,000,000** |
-| `measurements` | 5,452,200 | **≤ 11,100,000,000** |
-| `ionOptical` `weightedWork` | 92,801,263,064,431,792 (`9.280 × 10¹⁶`) | **1,560,100,000,000** (`1.560 × 10¹²`) — **59,484× lower** |
-| `ionOptical` `spacetimeVolume` | 19,222,853,631,166,401,394,880 (`1.922 × 10²²`) | **2,138,897,100,000,000** (`2.139 × 10¹⁵`) — **8.99M× lower** |
-| `superconducting` `weightedWork` | 137,391,462,177,918,728 (`1.374 × 10¹⁷`) | **1,191,800,000,000** (`1.192 × 10¹²`) — **115,281× lower** |
-| `superconducting` `spacetimeVolume` | 28,459,267,475,534,085,317,920 (`2.846 × 10²²`) | **1,633,957,800,000,000** (`1.634 × 10¹⁵`) — **17.4M× lower** |
+| `allGates` | 3,620,864,829,683,712 | **≤ 1,004,000,000,000** |
+| `entanglement` (EPR pairs) | 26,624 | **≤ 635,000,000** |
+| `crossQpuCbits` | 53,248 *(exact `2 × 26,624`)* | **≤ 1,570,000,000** *(`2 × 635M + 300M` hub-QPU bound)* |
+| `measurements` | 5,452,200 | **≤ 9,170,000,000** |
+| `ionOptical` `weightedWork` | 92,801,263,064,431,792 (`9.280 × 10¹⁶`) | **1,076,950,000,000** (`1.077 × 10¹²`) — **86,170× lower** |
+| `ionOptical` `spacetimeVolume` | 19,222,853,631,166,401,394,880 (`1.922 × 10²²`) | **1,476,498,450,000,000** (`1.476 × 10¹⁵`) — **1.30 × 10⁷× lower** |
+| `superconducting` `weightedWork` | 137,391,462,177,918,728 (`1.374 × 10¹⁷`) | **1,019,065,000,000** (`1.019 × 10¹²`) — **134,821× lower** |
+| `superconducting` `spacetimeVolume` | 28,459,267,475,534,085,317,920 (`2.846 × 10²²`) | **1,397,138,115,000,000** (`1.397 × 10¹⁵`) — **2.04 × 10⁷× lower** |
 | Recovery probability | ≥ 99% | **≥ 99%** |
 
 ### Historical Yukon #1 Scaling Context
@@ -317,9 +327,9 @@ Total physical qubits: `1,371` (`1,355` logical data wires + `16` dedicated reus
 | `totalQubits` (data + comm) | 1,355 | 1,363 | **1,371** (`1,355 + 16`) |
 | `maxQubitsPerQpu` | 1,355 | 341 (`341..340`) | **172** (`172, 172, 172, 171×5`) |
 | `tModel` | 159,375,397 | 159,375,397 | **159,375,397** (0 T-overhead) |
-| `entanglement` (EPR pairs) | 0 | 9,000,000,000 | **≤ 1,600,000,000** (**5.6× less**) |
-| `allGates` | ≤ 1,000,000,000,000 | 1,054,000,000,000 | **≤ 1,010,000,000,000** (`10¹² + 6 × 1.6×10⁹`) |
-| `measurements` | 7,900,000,000 | 25,900,000,000 | **≤ 11,100,000,000** (`7.9×10⁹ + 2 × 1.6×10⁹`) |
+| `entanglement` (EPR pairs) | 0 | 9,000,000,000 | **≤ 635,000,000** (**14.2× less**) |
+| `allGates` | ≤ 1,000,000,000,000 | 1,054,000,000,000 | **≤ 1,004,000,000,000** (`10¹² + 6 × 635×10⁶`) |
+| `measurements` | 7,900,000,000 | 25,900,000,000 | **≤ 9,170,000,000** (`7.9×10⁹ + 2 × 635×10⁶`) |
 
 > [!NOTE]
-> `tModel` counts `CCX = 7` and every `P = 1` (`X`, `H`, `CX` cost `0`), while `realisticTModel` makes Clifford phases (`k ≤ 2`) free (`0`), keeps `T/T†` (`k = 3`) at `1`, charges Ross–Selinger synthesis `3 * k` for small-angle rotations (`k ≥ 4`), and keeps `CCX = 7`. `allGates` counts every primitive gate including Cliffords. In `Schedule27Distributed`, `10¹²` of `allGates` comes from the upstream single-QPU `full27Cat_slots` Clifford-dominated upper bound, and the remaining `≤ 10 × 10⁹` comes from the `6` Clifford gates per cat-entangler ebit (`6 × 1.6 × 10⁹ = 9.6 × 10⁹`).
+> `tModel` counts `CCX = 7` and every `P = 1` (`X`, `H`, `CX` cost `0`), while `realisticTModel` makes Clifford phases (`k ≤ 2`) free (`0`), keeps `T/T†` (`k = 3`) at `1`, charges Ross–Selinger synthesis `3 * k` for small-angle rotations (`k ≥ 4`), and keeps `CCX = 7`. `allGates` counts every primitive gate including Cliffords. In `Schedule27Distributed`, `10¹²` of `allGates` comes from the upstream single-QPU `full27Cat_slots` Clifford-dominated upper bound, and the remaining `≤ 4 × 10⁹` comes from the `6` Clifford gates per cat-entangler ebit (`6 × 635 × 10⁶ = 3.81 × 10⁹`).

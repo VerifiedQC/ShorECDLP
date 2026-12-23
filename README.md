@@ -75,9 +75,14 @@ Compiles the Yukon #1 secp256k1 ShorECDLP submission (`Schedule27Actual`, `1,355
 (`maxQubitsPerQpu = 172`, `maxCommQubitsPerQpu = 2` — formally certified against both
 **`Track-M`** (`trackMediumLimits`) and `Open` (`officialDistributedLimits`)) using a formally
 verified **Shared-Control Cat-State Batched Distributed Compiler**
-(`ShorECDLP/Submission/Entrant/BatchedCompiler.lean`), cutting inter-QPU entanglement by
-**5.6×** (`9.0B → 1.6B` EPR pairs) with **zero `tModel` overhead**, **`realisticTModel` within
-`0.4%` of `tModel`**, and exact Born-mass preservation (`≥ 99 %`):
+(`ShorECDLP/Submission/Entrant/BatchedCompiler.lean`) paired with partition-aware arithmetic EPR
+accounting (`ShorECDLP/Submission/Entrant/ArithmeticEpr.lean`) and hub-QPU cross-QPU classical-bit
+bounds (`ShorECDLP/Submission/Entrant/CbitsBounds.lean`), cutting inter-QPU entanglement by
+**14.2×** vs. 4-QPU unbatched (`9.0B → 635M` EPR pairs; **2.52×** tighter via partition-aware
+`progEpr` + batched `clQromLoad`) and tightening `crossQpuCbits` by **49.5×** to **`≤ 1.57B`**
+(via `compileBatched_crossQpuCbits_le` + hub-QPU decomposition `2 × 635M + 300M`), with **zero
+`tModel` overhead**, **`realisticTModel` within `0.4%` of `tModel`**, and exact Born-mass
+preservation (`≥ 99 %`):
 
 - **QPU 0 (`172` qubits, `2` comm ports)**: global control & unary-address hub (`qWire`, `yWire`, `rootWire`, `guardWire`, `bankW 17`, `pathBank15`, `fixPaths`, `fixScratch`, `ybCl0/1`, `r0Prepare` / readout / reset)
 - **QPUs 1–4 (`172, 172, 171, 171` qubits, `2` comm ports each)**: 64-bit limb-aligned slices of `pointX` + `pointY` + arithmetic workspace
@@ -104,14 +109,14 @@ The `Submission/Naive` tree provides both the single-QPU Naive construction and 
 | `maxCommQubitsPerQpu` | 513 | **2** |
 | `tModel` | 8,918,039,383,771,648 | **159,375,397** (exact Yukon #1 record) |
 | `realisticTModel` | 8,918,039,823,181,944 | **≤ 160,000,000** (within `0.4%` of `tModel`) |
-| `allGates` | 3,620,864,829,683,712 | **≤ 1,010,000,000,000** |
-| `entanglement` (EPR pairs) | 26,624 | **≤ 1,600,000,000** |
-| `crossQpuCbits` | 53,248 (`2 × 26,624`) | **≤ 77,700,000,000** |
-| `measurements` | 5,452,200 | **≤ 11,100,000,000** |
-| `ionOptical` `weightedWork` | 92,801,263,064,431,792 (`9.280×10¹⁶`) | **1,560,100,000,000** (`1.560×10¹²`) |
-| `ionOptical` `spacetimeVolume` | 19,222,853,631,166,401,394,880 (`1.922×10²²`) | **2,138,897,100,000,000** (`2.139×10¹⁵`) |
-| `superconducting` `weightedWork` | 137,391,462,177,918,728 (`1.374×10¹⁷`) | **1,191,800,000,000** (`1.192×10¹²`) |
-| `superconducting` `spacetimeVolume` | 28,459,267,475,534,085,317,920 (`2.846×10²²`) | **1,633,957,800,000,000** (`1.634×10¹⁵`) |
+| `allGates` | 3,620,864,829,683,712 | **≤ 1,004,000,000,000** |
+| `entanglement` (EPR pairs) | 26,624 | **≤ 635,000,000** |
+| `crossQpuCbits` | 53,248 (`2 × 26,624`) | **≤ 1,570,000,000** |
+| `measurements` | 5,452,200 | **≤ 9,170,000,000** |
+| `ionOptical` `weightedWork` | 92,801,263,064,431,792 (`9.280×10¹⁶`) | **1,076,950,000,000** (`1.077×10¹²`) |
+| `ionOptical` `spacetimeVolume` | 19,222,853,631,166,401,394,880 (`1.922×10²²`) | **1,476,498,450,000,000** (`1.476×10¹⁵`) |
+| `superconducting` `weightedWork` | 137,391,462,177,918,728 (`1.374×10¹⁷`) | **1,019,065,000,000** (`1.019×10¹²`) |
+| `superconducting` `spacetimeVolume` | 28,459,267,475,534,085,317,920 (`2.846×10²²`) | **1,397,138,115,000,000** (`1.397×10¹⁵`) |
 | Recovery probability | ≥ 99% | **≥ 99%** |
 
 Historical Yukon #1 scaling (single-QPU → 4-QPU unbatched → 8-QPU batched):
@@ -120,7 +125,7 @@ Historical Yukon #1 scaling (single-QPU → 4-QPU unbatched → 8-QPU batched):
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Yukon #1 Single-QPU | 1 | 1,355 | 1,355 | 159,375,397 | 0 | ≤ 1,000B | 7.9B |
 | 4-QPU Unbatched (`a640371`) | 4 | 1,363 | 341 | 159,375,397 | 9,000,000,000 | 1,054B | 25.9B |
-| **8-QPU Batched (`Track-M`, Active)** | **8** | **1,371** | **172** | **159,375,397** | **≤ 1,600,000,000** | **≤ 1,010B** | **≤ 11.1B** |
+| **8-QPU Batched (`Track-M`, Active)** | **8** | **1,371** | **172** | **159,375,397** | **≤ 635,000,000** | **≤ 1,004B** | **≤ 9.17B** |
 
 The Naive baseline is intentionally the **simplest, un-optimized** distributed construction — a
 starting point using generic modular reduction, Fermat inversion, un-windowed double-and-add,

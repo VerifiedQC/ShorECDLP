@@ -1,5 +1,7 @@
 import ShorECDLP.Submission.Entrant.Schedule27
 import ShorECDLP.Submission.Entrant.BatchedCompiler
+import ShorECDLP.Submission.Entrant.ArithmeticEpr
+import ShorECDLP.Submission.Entrant.CbitsBounds
 
 /-!
 # 8-QPU Formally Verified Batched Distributed Compilation of Yukon #1 (`Schedule27`)
@@ -13,11 +15,12 @@ including `2` communication ancillae per QPU) using the formally verified
 - **Zero T-model overhead**: `tModel = 159,375,397` (exact Yukon #1 world record)
 - **8 QPUs × ≤ 172 qubits/QPU** (`7.9×` smaller per-QPU capacity than 1-QPU Yukon #1,
   `2×` smaller per-QPU capacity than the unbatched 4-QPU baseline)
-- **Certified entanglement**: `≤ 1,600,000,000` inter-QPU EPR pairs (`ebits`)
-  — **`5.6×` LESS entanglement** than the unbatched 4-QPU baseline (`9,000,000,000`),
+- **Certified entanglement**: `≤ 635,000,000` inter-QPU EPR pairs (`ebits`)
+  — **`14.2×` LESS entanglement** than the unbatched 4-QPU baseline (`9,000,000,000`),
   achieved simultaneously with **2× more QPUs** and **half as many qubits per node**!
-- **Certified all-gates**: `≤ 1,010,000,000,000` (`≤ 4 × 10¹⁵` official limit)
-- **Certified measurements**: `≤ 11,100,000,000` (`≤ 47,471,340,504` official limit)
+- **Certified cross-QPU classical bits**: `≤ 1,570,000,000` (`cbits`)
+- **Certified all-gates**: `≤ 1,004,000,000,000` (`≤ 4 × 10¹⁵` official limit)
+- **Certified measurements**: `≤ 9,170,000,000` (`≤ 47,471,340,504` official limit)
 - **Exact Born-mass preservation**: `≥ 99 / 100` recovery probability on secp256k1.
 
 ### Semantic 8-QPU Wire Partition (`0..1354` + comm ancillae `1355..1370` = `1,371` total qubits)
@@ -40,6 +43,8 @@ namespace ShorECDLP.Entrant.Schedule27Distributed
 
 open Quantum Challenge Distributed Secp256k1
 open DistributedCompiler BatchedCompiler
+open ShorECDLP.Entrant.ArithmeticEpr
+open ShorECDLP.Entrant.CbitsBounds
 open ShorECDLP.Entrant.AndGadget
 open ShorECDLP.Entrant.ConditionalCatalyst
 open ShorECDLP.Entrant.ApproximatePhase34
@@ -211,6 +216,20 @@ private theorem owner8_ybCl1 : owner8 ybCl1 = 0 := by
 
 private theorem owner8_qWire : owner8 qWire = 0 := by decide
 private theorem owner8_yWire : owner8 yWire = 0 := by decide
+
+private theorem topo8_owner_qy : topo8.owner qWire = topo8.owner yWire := by
+  simp [topo8_owner, owner8_qWire, owner8_yWire]
+
+private theorem topo8_hubAssumptions : HubQpuAssumptions topo8 (0 : Fin 8) where
+  numQpus_le := by decide
+  lo _ h := owner8_qpu0_lo h
+  ctrl _ h1 h2 := owner8_qpu0_ctrl h1 h2
+  ybCl0 := owner8_ybCl0
+  ybCl1 := owner8_ybCl1
+
+private theorem owner8_pmReplayFixedTickEpr_le :
+    pmReplayFixedTickEpr (owner8 ∘ pmToPhys) (0 : Fin 8) ≤ 10800 := by
+  decide
 
 /-! ## Section 2. Generic `StraightTransform`, Barrier, `NoCCX`, and Tight Arithmetic Lemmas -/
 
@@ -2651,6 +2670,100 @@ private theorem compileLower_adjMapH_props {n s : Nat} (ws : List Wire) (hne : w
   rw [hrev]
   exact compileLower_mapH_props ws.reverse (by simp [hne]) start recs
 
+private theorem topo8_owner_eq : topo8.owner = owner8 := rfl
+private theorem topo8_owner_qWire : topo8.owner qWire = (0 : Fin 8) := owner8_qWire
+
+private theorem compiledEpr_andFwd_le {n s : Nat} (c a t : Wire) :
+    compiledEpr topo8 (andFwd (n := n) (s := s) qWire yWire c a t) ≤ 10 := by
+  unfold andFwd
+  split_ifs with hca
+  · simp [compiledEpr]
+  · rw [compiledEpr_castStraight, compiledEpr_compileProg_eq topo8 qWire yWire topo8_owner_qy,
+        topo8_owner_qWire, topo8_owner_eq]
+    simp only [mkAndFwdProg, progEpr_cons, progEpr_nil, Nat.add_zero]
+    exact instrEpr_ccx_le owner8 (0 : Fin 8) c a t
+
+private theorem andFwd_endsStrongBarrier {n s : Nat} (c a t : Wire) :
+    EndsStrongBarrier (andFwd (n := n) (s := s) qWire yWire c a t) ∧
+    IsNonEmpty (andFwd (n := n) (s := s) qWire yWire c a t) := by
+  unfold andFwd
+  split_ifs with hca
+  · exact ⟨trivial, trivial⟩
+  · have hnorm : ECDSAAdd.Baselines.normalizeProgram (mkAndFwdProg c a t) = [.CCX c a t] := by
+      simp [mkAndFwdProg, ECDSAAdd.Baselines.normalizeProgram, ECDSAAdd.Baselines.normalizeInstr, hca]
+    have hgen : ∀ (P : ECDSAAdd.Program), P = [.CCX c a t] →
+        EndsStrongBarrier (compileLower (n := n) qWire yWire (Bridge.translate (WEX.literalT P) 0) s Fin.elim0).program ∧
+        IsNonEmpty (compileLower (n := n) qWire yWire (Bridge.translate (WEX.literalT P) 0) s Fin.elim0).program := by
+      rintro _ rfl
+      simp only [WEX.literalT, List.map, Bridge.translate, Bridge.TInstr.step, compileLower,
+        AndGadget.lower, AndGadget.toffoliPrefix, AndGadget.andCompute, AndGadget.parityPhase,
+        AndGadget.xorPhase, ConditionalCatalyst.compile, AndGadget.literals,
+        ConditionalCatalyst.recordLiterals, List.cons_append, List.nil_append, List.foldr,
+        ConditionalCatalyst.replacement, Catalyst.kick, controlledZ, NaiveChallenge.castFinish,
+        EndsStrongBarrier, IsStrongBarrierGate, IsNonEmpty]
+      exact ⟨trivial, trivial⟩
+    have hres := hgen (ECDSAAdd.Baselines.normalizeProgram (mkAndFwdProg c a t)) hnorm
+    exact ⟨endsStrongBarrier_castStraight _ _ hres.1, isNonEmpty_castStraight _ _ hres.2⟩
+
+private theorem compiledEpr_andUncomp_le {n s : Nat} (c a t : Wire) :
+    compiledEpr topo8 (andUncomp (n := n) (s := s) c a t) ≤ 1 := by
+  unfold andUncomp
+  rw [compiledEpr_castStraight]
+  simp only [CatProg.noT, mkAndUncompProg, ECDSAAdd.Baselines.normalizeProgram,
+    ECDSAAdd.Baselines.normalizeInstr, ECDSAAdd.Baselines.normalizeCorrection,
+    WEX.literalT, List.map, Bridge.translate, Bridge.TInstr.step, Bridge.corrsCircuit,
+    List.flatMap_nil, List.flatMap_cons, List.append_nil, Bridge.recordGates,
+    NaiveChallenge.castFinish, compiledEpr]
+  by_cases hca : c = a
+  · simp [hca, Bridge.corrCircuit, pauliZ, Bridge.recordGates, compiledEpr, gateEprCost]
+  · simp only [hca, ↓reduceIte, Bridge.corrCircuit, controlledZ, Bridge.recordGates,
+      compiledEpr, gateEprCost, Nat.zero_add, Nat.add_zero]
+    exact gateEprCost_cx_le topo8 c a
+
+private theorem andUncomp_barriers {n s : Nat} (c a t : Wire) :
+    StartsStrongBarrier (andUncomp (n := n) (s := s) c a t) ∧
+    EndsStrongBarrier (andUncomp (n := n) (s := s) c a t) ∧
+    IsNonEmpty (andUncomp (n := n) (s := s) c a t) := by
+  unfold andUncomp
+  refine ⟨startsStrongBarrier_castStraight _ _ ?_,
+          endsStrongBarrier_castStraight _ _ ?_,
+          isNonEmpty_castStraight _ _ ?_⟩
+  · dsimp only [CatProg.noT, mkAndUncompProg, ECDSAAdd.Baselines.normalizeProgram,
+      ECDSAAdd.Baselines.normalizeInstr, WEX.literalT, List.map, Bridge.translate, Bridge.TInstr.step]
+    trivial
+  · simp only [CatProg.noT, mkAndUncompProg, ECDSAAdd.Baselines.normalizeProgram,
+      ECDSAAdd.Baselines.normalizeInstr, ECDSAAdd.Baselines.normalizeCorrection,
+      WEX.literalT, List.map, Bridge.translate, Bridge.TInstr.step, Bridge.corrsCircuit,
+      List.flatMap_nil, List.flatMap_cons, List.append_nil, Bridge.recordGates,
+      NaiveChallenge.castFinish, EndsStrongBarrier]
+    by_cases hca : c = a
+    · simp [hca, Bridge.corrCircuit, pauliZ, Bridge.recordGates, EndsStrongBarrier, IsStrongBarrierGate]
+    · simp [hca, Bridge.corrCircuit, controlledZ, Bridge.recordGates, EndsStrongBarrier, IsStrongBarrierGate]
+  · dsimp only [CatProg.noT, mkAndUncompProg, ECDSAAdd.Baselines.normalizeProgram,
+      ECDSAAdd.Baselines.normalizeInstr, WEX.literalT, List.map, Bridge.translate, Bridge.TInstr.step]
+    trivial
+
+private theorem split6_4_pointX_props :
+    ∀ ch ∈ split6_4 pointX, 1 ≤ ch.2.length ∧ ch.2.length ≤ 5 ∧
+      ch.1 < 1355 ∧ ch.1 ∉ ybTmp ∧ ch.1 ∉ ybCarry := by
+  have hge1 : ∀ ch ∈ split6_4 pointX, 1 ≤ ch.2.length := by decide
+  have hnotPool : ∀ w : Nat, 263 ≤ w → w < 519 → w ∉ cleanPool823 := by
+    intro w h1 h2 hm
+    simp only [cleanPool823, List.mem_append, List.mem_range'_1] at hm
+    rcases hm with ((h | h) | h) | h <;> omega
+  intro ch hch
+  have hpr := split6_4_chunk_props pointX ch hch
+  have hmemX : ch.1 ∈ pointX := by
+    have h1 : 1 ≤ (ch.1 :: ch.2).count ch.1 := List.count_pos_iff.mpr List.mem_cons_self
+    exact List.count_pos_iff.mp (Nat.lt_of_lt_of_le (by omega) (hpr.2 ch.1))
+  have hrange : 263 ≤ ch.1 ∧ ch.1 < 519 := by
+    simp only [pointX, List.mem_range'_1] at hmemX
+    dsimp only [Wire] at hmemX ⊢; omega
+  have hnp : ch.1 ∉ cleanPool823 := hnotPool ch.1 hrange.1 hrange.2
+  exact ⟨hge1 ch hch, hpr.1, Nat.lt_trans hrange.2 (by decide),
+    fun hm => hnp (List.mem_of_mem_take hm),
+    fun hm => hnp (List.mem_of_mem_drop (List.mem_of_mem_take hm))⟩
+
 /-! ## Section 3. Component Batched Entanglement Bounds for `Schedule27` under `topo8` -/
 
 attribute [local irreducible]
@@ -2665,12 +2778,52 @@ attribute [local irreducible]
   MeasuredClear.eraseNetwork signEncode signDecode
   rawFixup16 compiledFixup16 rawFixup17 compiledFixup17 tree8_16 tree9_17 fixupBackend
   yBlindDivPre yBlindMulPost yBlindOneChunk yBlindChunksLoop yBlindExactRSub yBlindAddConst
+  exactRSubMeas exactRSubProg winAddMeas chunkStepLen chunksTotalLen yBlindDivPreLen yBlindMulPostLen split6_4
   clQromLoad clQromClear winAddProg clChunkTableP clMul2PowModP clNegModP clDotTableP
   pmDivPhys pmMulPhys lowQSquare lowQXRSub lowQYRSub lowQCondNegY
+  progEpr exactRSub windowedModAdd
   rawEntry27Cat fullProgram27Cat program27Cat readout27Cat entryTrim18 specializeEntry27
   leftHeadCatWin27 rightHeadCatWin27 bodyCatWin27
   Schedule27Actual.entry Schedule27Actual.layout
   BatchedCompiler.compileBatchedEntry BatchedCompiler.remapBatchedLayout
+
+private theorem entry27_straightCrossCbits_le :
+    straightCrossCbits topo8 Fin.elim0 Schedule27Actual.entry.program ≤ 300000000 :=
+  straightCrossCbits_entry27_le topo8 (0 : Fin 8) topo8_hubAssumptions
+
+private theorem compiledEpr_pmDivPhys_le {n : Nat} (s : Nat) :
+    compiledEpr topo8 (compileProgFixed (n := n) pmDivPhys s) ≤ 9740000 := by
+  rw [compiledEpr_compileProgFixed_eq topo8 pmDivPhys s topo8_owner_qy, topo8_owner_qWire, topo8_owner_eq]
+  have h1 := progEpr_pmDivPhys_le owner8 (0 : Fin 8)
+  have h2 := owner8_pmReplayFixedTickEpr_le
+  omega
+
+private theorem compiledEpr_pmMulPhys_le {n : Nat} (s : Nat) :
+    compiledEpr topo8 (compileProgFixed (n := n) pmMulPhys s) ≤ 9740000 := by
+  rw [compiledEpr_compileProgFixed_eq topo8 pmMulPhys s topo8_owner_qy, topo8_owner_qWire, topo8_owner_eq]
+  have h1 := progEpr_pmMulPhys_le owner8 (0 : Fin 8)
+  have h2 := owner8_pmReplayFixedTickEpr_le
+  omega
+
+private theorem compiledEpr_lowQSquare_le {n : Nat} (s : Nat) :
+    compiledEpr topo8 (compileProgFixed (n := n) lowQSquare s) ≤ 1950000 := by
+  rw [compiledEpr_compileProgFixed_eq topo8 lowQSquare s topo8_owner_qy, topo8_owner_qWire, topo8_owner_eq]
+  exact progEpr_lowQSquare_le owner8 (0 : Fin 8)
+
+private theorem compiledEpr_lowQCondNegY_le {n : Nat} (ctrl : Wire) (s : Nat) :
+    compiledEpr topo8 (compileProgFixed (n := n) (lowQCondNegY ctrl) s) ≤ 5400 := by
+  rw [compiledEpr_compileProgFixed_eq topo8 (lowQCondNegY ctrl) s topo8_owner_qy, topo8_owner_qWire, topo8_owner_eq]
+  exact progEpr_lowQCondNegY_le owner8 (0 : Fin 8) ctrl
+
+private theorem compiledEpr_lowQXRSub_le {n : Nat} (s : Nat) :
+    compiledEpr topo8 (compileProgFixed (n := n) lowQXRSub s) ≤ 12900 := by
+  rw [compiledEpr_compileProgFixed_eq topo8 lowQXRSub s topo8_owner_qy, topo8_owner_qWire, topo8_owner_eq]
+  exact progEpr_lowQXRSub_le owner8 (0 : Fin 8)
+
+private theorem compiledEpr_lowQYRSub_le {n : Nat} (s : Nat) :
+    compiledEpr topo8 (compileProgFixed (n := n) lowQYRSub s) ≤ 12900 := by
+  rw [compiledEpr_compileProgFixed_eq topo8 lowQYRSub s topo8_owner_qy, topo8_owner_qWire, topo8_owner_eq]
+  exact progEpr_lowQYRSub_le owner8 (0 : Fin 8)
 
 private theorem compiledEpr_r0Prepare {n : Nat} (start : Nat) :
     compiledEpr topo8 (r0Prepare (n := n) 2 3 pointX pointY pointX_len pointY_len start) = 0 := by
@@ -2985,12 +3138,12 @@ private theorem loadRSubClear256_barriers {k : Nat} (hk : k = 16 ∨ k = 17) (fi
   · apply endsStrongBarrier_castStraight; exact (hcne_all _).1
   · apply isNonEmpty_castStraight; exact (hcne_all _).2
 
-/-- Batched EPR bound for `loadRSubClear256`: `≤ 212,000` (`k=16`) / `≤ 385,000` (`k=17`) — **90× reduction**! -/
+/-- Batched EPR bound for `loadRSubClear256`: `≤ 200,000` (`k=16`) / `≤ 373,000` (`k=17`) — **95× reduction**! -/
 private theorem batchedEpr_loadRSubClear256_le {n₂ : Nat} {k : Nat} (hk : k = 16 ∨ k = 17)
     (T : StraightTransform (2 ^ k) n₂) (field : PointField) (rsubProg : ECDSAAdd.Program)
     (hr : rsubProg = lowQXRSub ∨ rsubProg = lowQYRSub) (s : Nat) :
     batchedEpr topo8 (T.apply (loadRSubClear256 hk field rsubProg s)) ≤
-      if k = 16 then 212000 else 385000 := by
+      if k = 16 then 200000 else 373000 := by
   unfold loadRSubClear256
   rw [T.apply_castStraight, batchedEpr_castStraight]
   have htog_eb : ∀ s', EndsStrongBarrier
@@ -3014,12 +3167,12 @@ private theorem batchedEpr_loadRSubClear256_le {n₂ : Nat} {k : Nat} (hk : k = 
       T.batchedEpr_append_of_endsStrong topo8 _ _ (htog_eb _)]
   have hss2 := batchedEpr_ss2Compiled_le hk T field s
   have hss3 := batchedEpr_ss3Compiled_le hk T field (s + ss2Fin k + 588)
-  have hcp := (T.batchedEpr_le_compiledEpr topo8 (compileProgFixed (n := 2 ^ k) rsubProg (s + ss2Fin k + 588 + ss3Fin k + 420))).trans
-    (compiledEpr_compileProgFixed_tight_le (n := 2 ^ k) rsubProg (s + ss2Fin k + 588 + ss3Fin k + 420))
-  have hr_b : ECDSAAdd.Challenge.gateSlots rsubProg + 9 * ECDSAAdd.toffoliCount rsubProg ≤ 25000 := by
+  have hcp : batchedEpr topo8 (T.apply (compileProgFixed (n := 2 ^ k) rsubProg
+      (s + ss2Fin k + 588 + ss3Fin k + 420))) ≤ 12900 := by
+    refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
     rcases hr with rfl | rfl
-    · have h1 := lowQXRSub_slots; have h2 := lowQXRSub_counts.1; omega
-    · have h1 := lowQYRSub_slots; have h2 := lowQYRSub_counts.1; omega
+    · exact compiledEpr_lowQXRSub_le _
+    · exact compiledEpr_lowQYRSub_le _
   have ht0 : ∀ s', batchedEpr topo8 (T.apply (Straight.gate (n := 2 ^ k) (start := s')
       (.literal (.X rootWire)) (.gate (.literal (.X guardWire)) .done))) = 0 := fun s' =>
     Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans (by rfl))
@@ -3032,39 +3185,129 @@ private theorem batchedEpr_loadRSubClear256_le {n₂ : Nat} {k : Nat} (hk : k = 
   · simp only [↓reduceIte] at hss2 hss3 ⊢; omega
   · simp only [show (17 : Nat) ≠ 16 by decide, ↓reduceIte] at hss2 hss3 ⊢; omega
 
-/-! ### Tight `NoCCX` Bounds for Y-Blinding (`2×` tighter: `5.2M` instead of `10.4M`) -/
+/-! ### Tight Partition-Aware & Batched Bounds for Y-Blinding (`420K` instead of `5.2M` — **12.4× reduction**!) -/
+
+private theorem clLoadWord_barriers {n s : Nat} (ws : List Wire) (hne : ws ≠ [])
+    (v : ClVec ws.length s) :
+    StartsStrongBarrier (clLoadWord (n := n) ws v) ∧
+    EndsStrongBarrier (clLoadWord (n := n) ws v) ∧
+    IsNonEmpty (clLoadWord (n := n) ws v) := by
+  induction ws with
+  | nil => exact absurd rfl hne
+  | cons w ws ih =>
+    cases ws with
+    | nil => exact ⟨trivial, trivial, trivial⟩
+    | cons w' ws' =>
+      have hrec := ih (by simp) (fun i => v i.succ)
+      exact ⟨trivial, endsStrongBarrier_recordGate_of _ _ _ _ hrec.2.1 hrec.2.2, trivial⟩
+
+private theorem ybTmp_ne_nil : ybTmp ≠ [] := by
+  intro h; have hl := ybTmp_len; simp [h] at hl
 
 private theorem compiledEpr_yBlindExactRSub_le {n s : Nat} (kVec : ClVec 256 s) :
     compiledEpr topo8 (yBlindExactRSub (n := n) qWire yWire ybTmp pointY ybCarry ybCout ybCin ybZpad
-      ybTmp_len kVec) ≤ 260000 := by
-  have hnc : NoCCX (yBlindExactRSub (n := n) qWire yWire ybTmp pointY ybCarry ybCout ybCin ybZpad
+      ybTmp_len kVec) ≤ 12900 := by
+  unfold yBlindExactRSub exactRSubProg
+  rw [compiledEpr_append, compiledEpr_append, compiledEpr_clLoadWord, compiledEpr_clLoadWord,
+      compiledEpr_castStraight, compiledEpr_compileProg_eq topo8 qWire yWire topo8_owner_qy,
+      topo8_owner_qWire, topo8_owner_eq]
+  have h1 := progEpr_exactRSub_le owner8 (0 : Fin 8)
+    (rsubLayout ybTmp pointY ybCarry ybCout ybCin ybZpad)
+    ⟨ybTmp_len, pointY_len, ybCarry_len⟩
+  omega
+
+private theorem yBlindExactRSub_barriers {n s : Nat} (kVec : ClVec 256 s) :
+    StartsStrongBarrier (yBlindExactRSub (n := n) qWire yWire ybTmp pointY ybCarry ybCout ybCin ybZpad
+      ybTmp_len kVec) ∧
+    EndsStrongBarrier (yBlindExactRSub (n := n) qWire yWire ybTmp pointY ybCarry ybCout ybCin ybZpad
+      ybTmp_len kVec) ∧
+    IsNonEmpty (yBlindExactRSub (n := n) qWire yWire ybTmp pointY ybCarry ybCout ybCin ybZpad
       ybTmp_len kVec) := by
-    unfold yBlindExactRSub
-    refine noCCX_append _ _ (noCCX_append _ _ (noCCX_clLoadWord _ _) ?_) (noCCX_clLoadWord _ _)
-    unfold exactRSubProg; apply noCCX_castStraight; exact noCCX_compileProg qWire yWire _
-  have h1 := compiledEpr_le_gateSlots_of_noCCX topo8 _ hnc
-  have h2 := yBlindExactRSub_slots (n := n) qWire yWire ybTmp pointY ybCarry ybCout ybCin ybZpad
-    ybTmp_len pointY_len ybCarry_len kVec
-  exact h1.trans (h2.trans (by omega))
+  unfold yBlindExactRSub
+  have h1 := clLoadWord_barriers (n := n) ybTmp ybTmp_ne_nil (vec256ToTmp ybTmp_len kVec)
+  have h2 := clLoadWord_barriers (n := n) ybTmp ybTmp_ne_nil
+    (castVec (show s ≤ s + exactRSubMeas ybTmp pointY ybCarry ybCout ybCin ybZpad by omega)
+      (vec256ToTmp ybTmp_len kVec))
+  exact ⟨startsStrongBarrier_append _ _ (startsStrongBarrier_append _ _ h1.1 h1.2.2)
+           (isNonEmpty_append_left _ _ h1.2.2),
+         endsStrongBarrier_append _ _ h2.2.1 h2.2.2,
+         isNonEmpty_append_right _ _ h2.2.2⟩
+
+private theorem compiledEpr_winAddProg_le {n s : Nat} :
+    compiledEpr topo8 (winAddProg (n := n) (s := s) qWire yWire ybFK ybFW ybTmp pointY ybCarry
+      ybCout ybCin ybZpad) ≤ 7100 := by
+  unfold winAddProg
+  rw [compiledEpr_castStraight, compiledEpr_compileProg_eq topo8 qWire yWire topo8_owner_qy,
+      topo8_owner_qWire, topo8_owner_eq]
+  exact progEpr_windowedModAdd_le owner8 (0 : Fin 8) ybTmp pointY ybCarry ybCout ybCin ybZpad
+    ybTmp_len pointY_len ybCarry_len
 
 private theorem compiledEpr_yBlindAddConst_le {n s : Nat} (kVec : ClVec ybTmp.length s) :
     compiledEpr topo8 (yBlindAddConst (n := n) qWire yWire ybFK ybFW ybTmp pointY ybCarry
-      ybCout ybCin ybZpad kVec) ≤ 80000 := by
-  have hnc : NoCCX (yBlindAddConst (n := n) qWire yWire ybFK ybFW ybTmp pointY ybCarry
+      ybCout ybCin ybZpad kVec) ≤ 7100 := by
+  unfold yBlindAddConst
+  rw [compiledEpr_append, compiledEpr_append, compiledEpr_clLoadWord, compiledEpr_clLoadWord]
+  have h := compiledEpr_winAddProg_le (n := n) (s := s)
+  omega
+
+private theorem yBlindAddConst_barriers {n s : Nat} (kVec : ClVec ybTmp.length s) :
+    StartsStrongBarrier (yBlindAddConst (n := n) qWire yWire ybFK ybFW ybTmp pointY ybCarry
+      ybCout ybCin ybZpad kVec) ∧
+    EndsStrongBarrier (yBlindAddConst (n := n) qWire yWire ybFK ybFW ybTmp pointY ybCarry
+      ybCout ybCin ybZpad kVec) ∧
+    IsNonEmpty (yBlindAddConst (n := n) qWire yWire ybFK ybFW ybTmp pointY ybCarry
       ybCout ybCin ybZpad kVec) := by
-    unfold yBlindAddConst
-    refine noCCX_append _ _ (noCCX_append _ _ (noCCX_clLoadWord _ _) ?_) (noCCX_clLoadWord _ _)
-    unfold winAddProg; apply noCCX_castStraight; exact noCCX_compileProg qWire yWire _
-  have h1 := compiledEpr_le_gateSlots_of_noCCX topo8 _ hnc
-  have h2 := yBlindAddConst_slots (n := n) qWire yWire ybFK ybFW ybTmp pointY ybCarry
-    ybCout ybCin ybZpad kVec (by decide) (by decide) (by decide) ybTmp_len pointY_len ybCarry_len
-  exact h1.trans (h2.trans (by dsimp only [ybFK, ybFW]; omega))
+  unfold yBlindAddConst
+  have h1 := clLoadWord_barriers (n := n) ybTmp ybTmp_ne_nil kVec
+  have h2 := clLoadWord_barriers (n := n) ybTmp ybTmp_ne_nil
+    (castVec (show s ≤ s + winAddMeas ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad by omega) kVec)
+  exact ⟨startsStrongBarrier_append _ _ (startsStrongBarrier_append _ _ h1.1 h1.2.2)
+           (isNonEmpty_append_left _ _ h1.2.2),
+         endsStrongBarrier_append _ _ h2.2.1 h2.2.2,
+         isNonEmpty_append_right _ _ h2.2.2⟩
+
+private theorem compiledEpr_unaryIterSome_zeroLeaf_le {n s0 : Nat}
+    (leaf : (cur : Nat) → (s0 ≤ cur) → Wire → Nat → Straight n cur cur)
+    (hleaf : ∀ cur hle c idx, compiledEpr topo8 (leaf cur hle c idx) = 0) :
+    ∀ (c : Wire) (addrs ancs : List Wire), ancs.length = addrs.length →
+      ∀ (base s : Nat) (hle : s0 ≤ s),
+      compiledEpr topo8 (unaryIterSome qWire yWire leaf c addrs ancs base s hle) ≤
+        12 * (2 ^ addrs.length - 1) := by
+  intro c addrs
+  induction addrs generalizing c with
+  | nil =>
+    intro ancs _ base s hle
+    simp [unaryIterSome, compiledEpr_castStraight, hleaf]
+  | cons a rest ih =>
+    intro ancs hlen base s hle
+    cases ancs with
+    | nil => simp at hlen
+    | cons t ancs =>
+      have hlen' : ancs.length = rest.length := by simp at hlen; exact hlen
+      unfold unaryIterSome
+      rw [compiledEpr_castStraight, compiledEpr_append, compiledEpr_append, compiledEpr_append]
+      have h1 : compiledEpr topo8 (.gate (.literal (.X a)) (andFwd (n := n) (s := s) qWire yWire c a t)) ≤ 10 := by
+        simp only [compiledEpr, templateSlotGate, gateEprCost, Nat.zero_add]
+        exact compiledEpr_andFwd_le c a t
+      have h2 := ih t ancs hlen' base (s + 1) (by omega)
+      have h3 : compiledEpr topo8 (.gate (.literal (.X a)) (.gate (.literal (.CX c t))
+          (unaryIterSome qWire yWire leaf t rest ancs (base + 2 ^ rest.length)
+            (s + 1 + 2 * (2 ^ rest.length - 1)) (by omega)))) ≤ 1 + 12 * (2 ^ rest.length - 1) := by
+        simp only [compiledEpr, templateSlotGate]
+        have hx0 : gateEprCost topo8 (.X a) = 0 := rfl
+        have hcx := gateEprCost_cx_le topo8 c t
+        have hrec := ih t ancs hlen' (base + 2 ^ rest.length) (s + 1 + 2 * (2 ^ rest.length - 1)) (by omega)
+        omega
+      have h4 := compiledEpr_andUncomp_le (n := n) (s := s + 1 + 2 * (2 ^ rest.length - 1) + 2 * (2 ^ rest.length - 1)) c a t
+      have hp : 1 ≤ 2 ^ rest.length := Nat.one_le_pow _ _ (by decide)
+      simp only [List.length_cons, pow_succ']
+      omega
 
 private theorem compiledEpr_clQromClear_le {n s : Nat} (a : Wire) (rest : List Wire)
     (hr : rest.length ≤ 5)
     (tbl : ∀ v, v < 2 ^ (rest.length + 1) → ClVec ybTmp.length s) :
     compiledEpr topo8 (clQromClear (n := n) qWire yWire ybCl0 ybCl1 a rest
-      (ybCarry.take rest.length) ybTmp tbl) ≤ 7000 := by
+      (ybCarry.take rest.length) ybTmp tbl) ≤ 744 := by
   unfold clQromClear
   rw [compiledEpr_append, compiledEpr_append, compiledEpr_xMeasureReg]
   obtain ⟨_, hsd, _, _⟩ := (clDotTableP_spec (n := n) ybCl0 ybCl1 ybCl0_ne_ybCl1
@@ -3083,122 +3326,565 @@ private theorem compiledEpr_clQromClear_le {n s : Nat} (a : Wire) (rest : List W
       _ hsd.wires
   have hlen : (ybCarry.take rest.length).length = rest.length := by
     rw [List.length_take, ybCarry_len]; omega
-  have hnc : NoCCX (unaryIterRoot (n := n) qWire yWire
-      (fun cur hle ctrl idx =>
-        if hidx : idx < 2 ^ (rest.length + 1) then
-          clZGate (Fin.castLE hle (clDotTableSlot ybTmp.length (2 ^ (rest.length + 1))
-            (s + ybTmp.length) idx hidx)) ctrl
-        else .done)
-      a rest (ybCarry.take rest.length)
-      (s + ybTmp.length + 2 ^ (rest.length + 1) * (2 * ybTmp.length + 1)) le_rfl) :=
-    noCCX_unaryIterRoot qWire yWire _ (fun _ _ _ _ => by split_ifs; exact noCCX_clZGate _ _; trivial) _ _ _ _ _
-  have h3 := compiledEpr_le_gateSlots_of_noCCX topo8 _ hnc
-  have h3s := unaryIterRoot_slots (n := n) qWire yWire
-    (fun cur hle ctrl idx =>
-      if hidx : idx < 2 ^ (rest.length + 1) then
-        clZGate (Fin.castLE hle (clDotTableSlot ybTmp.length (2 ^ (rest.length + 1))
+  unfold unaryIterRoot
+  rw [compiledEpr_castStraight, compiledEpr_append]
+  have hleaf0 : ∀ (cur : Nat) (hle : s + ybTmp.length + 2 ^ (rest.length + 1) * (2 * ybTmp.length + 1) ≤ cur)
+      (ctrl : Wire) (idx : Nat),
+      compiledEpr topo8 (if hidx : idx < 2 ^ (rest.length + 1) then
+        clZGate (n := n) (Fin.castLE hle (clDotTableSlot ybTmp.length (2 ^ (rest.length + 1))
           (s + ybTmp.length) idx hidx)) ctrl
-      else .done)
-    3 (fun cur hle ctrl idx => by
-      dsimp only; split_ifs
-      · simp [clZGate, Straight.gateSlots]
-      · simp [Straight.gateSlots])
-    a rest (ybCarry.take rest.length) hlen
+      else .done) = 0 := by
+    intro cur hle ctrl idx
+    split_ifs
+    · simp [clZGate, compiledEpr, gateEprCost]
+    · rfl
+  have hL := compiledEpr_unaryIterSome_zeroLeaf_le _ hleaf0 a rest (ybCarry.take rest.length) hlen 0
     (s + ybTmp.length + 2 ^ (rest.length + 1) * (2 * ybTmp.length + 1)) le_rfl
-  have hpow : 2 ^ (rest.length + 1) ≤ 64 :=
-    (Nat.pow_le_pow_right (by decide : 0 < 2) (show rest.length + 1 ≤ 6 by omega)).trans (by decide)
+  have hR := compiledEpr_unaryIterSome_zeroLeaf_le _ hleaf0 a rest (ybCarry.take rest.length) hlen
+    (2 ^ rest.length)
+    (s + ybTmp.length + 2 ^ (rest.length + 1) * (2 * ybTmp.length + 1) + 2 * (2 ^ rest.length - 1))
+    (by omega)
+  have hpow : 2 ^ rest.length ≤ 32 :=
+    (Nat.pow_le_pow_right (by decide : 0 < 2) hr).trans (by decide)
+  simp only [compiledEpr, templateSlotGate, gateEprCost, Nat.zero_add] at hL hR ⊢
   omega
 
-private theorem compiledEpr_yBlindOneChunk_le {n s : Nat} (a : Wire) (rest : List Wire)
-    (hr : rest.length ≤ 5) (base : ClVec 256 s) :
-    compiledEpr topo8 (yBlindOneChunk (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW a rest
-      ybTmp pointY ybCarry ybCout ybCin ybZpad base) ≤ 110000 := by
-  unfold yBlindOneChunk
-  rw [compiledEpr_castStraight, compiledEpr_append, compiledEpr_append, compiledEpr_append,
-    compiledEpr_append]
+private theorem batchedEpr_gate_cx_le_add_one {n s e : Nat} (topo : DistTopology)
+    (tg : TemplateGate n) (c t : Wire) (hslot : templateSlotGate tg = .CX c t)
+    (u : Straight n s e)
+    (hnoMix : ∀ i₁ v₁ g₁ tg₂ r, u ≠ .recordGate i₁ v₁ g₁ (.gate tg₂ r))
+    (hstop : splitBurst topo c u = ([], u)) :
+    batchedEpr topo (.gate tg u) ≤ 1 + batchedEpr topo u := by
+  have hmx : headRemoteMixedCtrl topo (.gate tg u) = none := by
+    cases u with
+    | recordGate i₁ v₁ g₁ next₁ =>
+      cases g₁ with
+      | CX s₁ t₁ =>
+        cases next₁ with
+        | gate tg₂ next₂ => exact absurd rfl (hnoMix i₁ v₁ (.CX s₁ t₁) tg₂ next₂)
+        | _ => rfl
+      | _ => rfl
+    | _ => rfl
+  cases hb : burstStart topo (.gate tg u) with
+  | none =>
+    rw [batchedEpr_none_gate topo tg u hb, hslot]
+    have hc := gateEprCost_cx_le topo c t
+    omega
+  | some ctrl =>
+    rw [batchedEpr_some topo (.gate tg u) ctrl hb]
+    simp only [burstStart, hmx, headRemoteCxCtrl, hslot] at hb
+    split_ifs at hb with hcond
+    cases hb
+    have hcx : isCxStep topo c (templateSlotGate tg) = some t := by
+      simp [isCxStep, hslot, hcond.1, hcond.2.1, hcond.2.2.1]
+    have hsp : splitBurst topo c (.gate tg u) = ([.cx (.template tg) c t], u) := by
+      cases u with
+      | recordGate i₁ v₁ g₁ next₁ =>
+        cases g₁ with
+        | CX s₁ t₁ =>
+          cases next₁ with
+          | gate tg₂ next₂ => exact absurd rfl (hnoMix i₁ v₁ (.CX s₁ t₁) tg₂ next₂)
+          | _ => simp only [splitBurst, hcx, hstop]
+        | _ => simp only [splitBurst, hcx, hstop]
+      | _ => simp only [splitBurst, hcx, hstop]
+    rw [hsp]
+    dsimp only
+    have hq : (burstQpus topo c ([.cx (.template tg) c t] : List (BurstItem n s))).length ≤ 1 := by
+      have h1 := burstQpus_cons_le_add_one topo c (.cx (.template tg) c t : BurstItem n s) List.nil
+      have h0 : (burstQpus topo c (List.nil : List (BurstItem n s))).length = 0 := rfl
+      omega
+    omega
+
+private theorem clCXWord_burst {n s : Nat} (ctrl : Wire) (ws : List Wire) (v : ClVec ws.length s)
+    (hctrl : ctrl < 1355) (hws : ∀ w ∈ ws, w < 1355 ∧ w ≠ ctrl) :
+    ∃ items : List (BurstItem n s),
+      (∀ it ∈ items, BurstItemValid topo8 ctrl it) ∧
+      clCXWord (n := n) ctrl ws v = reconstructBurst items .done := by
+  induction ws with
+  | nil => exact ⟨[], (fun _ h => nomatch h), rfl⟩
+  | cons w ws ih =>
+    have hw := hws w List.mem_cons_self
+    obtain ⟨items, hval, hprog⟩ := ih (fun i => v i.succ) (fun u hu => hws u (List.mem_cons_of_mem _ hu))
+    refine ⟨.cx (.record (v 0) true (.CX ctrl w)) ctrl w :: items, ?_, ?_⟩
+    · intro it hit
+      rcases List.mem_cons.mp hit with rfl | hm
+      · exact ⟨rfl, rfl, hw.2.symm, hctrl, hw.1⟩
+      · exact hval it hm
+    · simp only [clCXWord, reconstructBurst, hprog]
+
+private theorem apply_clCXWord_noMix_and_stop {n₁ n₂ s : Nat} (T : StraightTransform n₁ n₂)
+    (ctrl c' : Wire) (hne : c' ≠ ctrl) (ws : List Wire) (v : ClVec ws.length s) :
+    (∀ i₁ v₁ g₁ tg₂ r, T.apply (clCXWord (n := n₁) ctrl ws v) ≠ .recordGate i₁ v₁ g₁ (.gate tg₂ r)) ∧
+    splitBurst topo8 c' (T.apply (clCXWord (n := n₁) ctrl ws v)) = ([], T.apply (clCXWord (n := n₁) ctrl ws v)) := by
+  cases ws with
+  | nil =>
+    simp only [clCXWord, T.apply_done]
+    exact ⟨(fun _ _ _ _ _ h => by cases h),
+      splitBurst_eq_nil_of_startsBarrier topo8 c' .done (by simp [StartsBarrier])⟩
+  | cons w ws =>
+    simp only [clCXWord]
+    rw [T.apply_recordGate_nonP (v 0) true (.CX ctrl w) _ (by intro _ _ _ h; cases h)]
+    refine ⟨?_, ?_⟩
+    · intro i₁ v₁ g₁ tg₂ r h
+      simp only [Straight.recordGate.injEq] at h
+      rcases h with ⟨_, _, _, htail⟩
+      cases ws with
+      | nil =>
+        have h1 : T.apply (clCXWord (n := n₁) ctrl List.nil (fun i => v i.succ)) = .done := T.apply_done
+        rw [h1] at htail
+        cases htail
+      | cons w' ws' =>
+        have h1 : T.apply (clCXWord (n := n₁) ctrl (w' :: ws') (fun i => v i.succ)) =
+            .recordGate (v 1) true (.CX ctrl w') (T.apply (clCXWord ctrl ws' _)) :=
+          T.apply_recordGate_nonP (v 1) true (.CX ctrl w') _ (by intro _ _ _ h'; cases h')
+        rw [h1] at htail
+        cases htail
+    · rw [splitBurst_recordGate]
+      have hcx : isCxStep topo8 c' (.CX ctrl w) = none := by
+        simp [isCxStep, hne.symm]
+      rw [hcx]
+
+private theorem batchedEpr_clCXWord_le {n₁ n₂ s : Nat} (T : StraightTransform n₁ n₂)
+    (ctrl : Wire) (ws : List Wire) (v : ClVec ws.length s)
+    (hctrl : ctrl < 1355) (hws : ∀ w ∈ ws, w < 1355 ∧ w ≠ ctrl) :
+    batchedEpr topo8 (T.apply (clCXWord (n := n₁) ctrl ws v)) ≤ 7 := by
+  obtain ⟨items, hval, hprog⟩ := clCXWord_burst (n := n₁) ctrl ws v hctrl hws
+  rw [hprog, T.apply_reconstructBurst topo8 ctrl items hval, T.apply_done]
+  have h := batchedEpr_reconstructBurst_done_le topo8 ctrl (items.map T.mapBurstItem)
+    (T.mapBurstItem_valid topo8 ctrl items hval)
+  have hnq : topo8.numQpus - 1 = 7 := rfl
+  rwa [hnq] at h
+
+private theorem unaryIterSome_clQromLoad_barriers {n s0 : Nat}
+    (leaf : (cur : Nat) → (s0 ≤ cur) → Wire → Nat → Straight n cur cur) :
+    ∀ (c : Wire) (a : Wire) (rest : List Wire) (t : Wire) (ancs : List Wire)
+      (base s : Nat) (hle : s0 ≤ s),
+      StartsStrongBarrier (unaryIterSome qWire yWire leaf c (a :: rest) (t :: ancs) base s hle) ∧
+      EndsStrongBarrier (unaryIterSome qWire yWire leaf c (a :: rest) (t :: ancs) base s hle) ∧
+      IsNonEmpty (unaryIterSome qWire yWire leaf c (a :: rest) (t :: ancs) base s hle) := by
+  intro c a rest t ancs base s hle
+  unfold unaryIterSome
+  have hu := andUncomp_barriers (n := n) (s := s + 1 + 2 * (2 ^ rest.length - 1) + 2 * (2 ^ rest.length - 1)) c a t
+  refine ⟨startsStrongBarrier_castStraight _ _
+            (startsStrongBarrier_append _ _
+              (startsStrongBarrier_append _ _
+                (startsStrongBarrier_append _ _ trivial trivial)
+                (isNonEmpty_append_left _ _ trivial))
+              (isNonEmpty_append_left _ _ (isNonEmpty_append_left _ _ trivial))),
+          endsStrongBarrier_castStraight _ _ (endsStrongBarrier_append _ _ hu.2.1 hu.2.2),
+          isNonEmpty_castStraight _ _ (isNonEmpty_append_right _ _ hu.2.2)⟩
+
+private theorem clQromLoad_barriers {n s : Nat} (a : Wire) (rest ancs tmp : List Wire)
+    (hr : 1 ≤ rest.length) (hlen : ancs.length = rest.length)
+    (tbl : ∀ v, v < 2 ^ (rest.length + 1) → ClVec tmp.length s) :
+    StartsStrongBarrier (clQromLoad (n := n) qWire yWire a rest ancs tmp tbl) ∧
+    EndsStrongBarrier (clQromLoad (n := n) qWire yWire a rest ancs tmp tbl) ∧
+    IsNonEmpty (clQromLoad (n := n) qWire yWire a rest ancs tmp tbl) := by
+  cases rest with
+  | nil => simp at hr
+  | cons a' rest' =>
+    cases ancs with
+    | nil => simp at hlen
+    | cons t' ancs' =>
+      unfold clQromLoad unaryIterRoot
+      have hbR := unaryIterSome_clQromLoad_barriers (n := n)
+        (fun cur hle ctrl idx =>
+          if hidx : idx < 2 ^ ((a' :: rest').length + 1) then
+            clCXWord ctrl tmp (castVec hle (tbl idx hidx))
+          else .done)
+        a a' rest' t' ancs' (2 ^ (a' :: rest').length) (s + 2 * (2 ^ (a' :: rest').length - 1)) (by omega)
+      refine ⟨startsStrongBarrier_castStraight _ _ (startsStrongBarrier_append _ _ trivial trivial),
+              endsStrongBarrier_castStraight _ _
+                (endsStrongBarrier_append _ _ (endsStrongBarrier_gate_of _ _ hbR.2.1 hbR.2.2) trivial),
+              isNonEmpty_castStraight _ _ (isNonEmpty_append_left _ _ trivial)⟩
+
+private theorem clQromClear_barriers {n s : Nat} (a : Wire) (rest ancs : List Wire)
+    (hr : 1 ≤ rest.length) (hlen : ancs.length = rest.length)
+    (tbl : ∀ v, v < 2 ^ (rest.length + 1) → ClVec ybTmp.length s) :
+    StartsStrongBarrier (clQromClear (n := n) qWire yWire ybCl0 ybCl1 a rest ancs ybTmp tbl) ∧
+    EndsStrongBarrier (clQromClear (n := n) qWire yWire ybCl0 ybCl1 a rest ancs ybTmp tbl) ∧
+    IsNonEmpty (clQromClear (n := n) qWire yWire ybCl0 ybCl1 a rest ancs ybTmp tbl) := by
+  cases rest with
+  | nil => simp at hr
+  | cons a' rest' =>
+    cases ancs with
+    | nil => simp at hlen
+    | cons t' ancs' =>
+      unfold clQromClear
+      have hxm_sb := startsStrongBarrier_xMeasureReg (n := n) ybTmp s
+      have hxm_ne := (endsStrongBarrier_xMeasureReg (n := n) ybTmp ybTmp_ne_nil s).2
+      have hu_end : EndsStrongBarrier (unaryIterRoot (n := n) qWire yWire
+          (fun cur hle ctrl idx =>
+            if hidx : idx < 2 ^ ((a' :: rest').length + 1) then
+              clZGate (Fin.castLE hle (clDotTableSlot ybTmp.length (2 ^ ((a' :: rest').length + 1))
+                (s + ybTmp.length) idx hidx)) ctrl
+            else .done)
+          a (a' :: rest') (t' :: ancs')
+          (s + ybTmp.length + 2 ^ ((a' :: rest').length + 1) * (2 * ybTmp.length + 1)) le_rfl) ∧
+          IsNonEmpty (unaryIterRoot (n := n) qWire yWire
+          (fun cur hle ctrl idx =>
+            if hidx : idx < 2 ^ ((a' :: rest').length + 1) then
+              clZGate (Fin.castLE hle (clDotTableSlot ybTmp.length (2 ^ ((a' :: rest').length + 1))
+                (s + ybTmp.length) idx hidx)) ctrl
+            else .done)
+          a (a' :: rest') (t' :: ancs')
+          (s + ybTmp.length + 2 ^ ((a' :: rest').length + 1) * (2 * ybTmp.length + 1)) le_rfl) := by
+        unfold unaryIterRoot
+        have hbR := unaryIterSome_clQromLoad_barriers (n := n)
+          (fun cur hle ctrl idx =>
+            if hidx : idx < 2 ^ ((a' :: rest').length + 1) then
+              clZGate (Fin.castLE hle (clDotTableSlot ybTmp.length (2 ^ ((a' :: rest').length + 1))
+                (s + ybTmp.length) idx hidx)) ctrl
+            else .done)
+          a a' rest' t' ancs' (2 ^ (a' :: rest').length)
+          (s + ybTmp.length + 2 ^ ((a' :: rest').length + 1) * (2 * ybTmp.length + 1) +
+            2 * (2 ^ (a' :: rest').length - 1)) (by omega)
+        exact ⟨endsStrongBarrier_castStraight _ _
+                (endsStrongBarrier_append _ _ (endsStrongBarrier_gate_of _ _ hbR.2.1 hbR.2.2) trivial),
+               isNonEmpty_castStraight _ _ (isNonEmpty_append_left _ _ trivial)⟩
+      exact ⟨startsStrongBarrier_append _ _ (startsStrongBarrier_append _ _ hxm_sb hxm_ne)
+               (isNonEmpty_append_left _ _ hxm_ne),
+             endsStrongBarrier_append _ _ hu_end.1 hu_end.2,
+             isNonEmpty_append_right _ _ hu_end.2⟩
+
+private theorem batchedEpr_unaryIterSome_clCXWord_le {n₁ n₂ s0 : Nat} (T : StraightTransform n₁ n₂)
+    (tmp : List Wire) (htmp_lt : ∀ w ∈ tmp, w < 1355) (cnt : Nat)
+    (tbl : ∀ v, v < cnt → ClVec tmp.length s0) :
+    ∀ (c : Wire) (addrs ancs : List Wire), ancs.length = addrs.length →
+      c < 1355 → c ∉ tmp →
+      (∀ w ∈ ancs, w < 1355) → (∀ w ∈ ancs, w ∉ tmp) →
+      (c :: ancs).Nodup →
+      ∀ (base s : Nat) (hle : s0 ≤ s),
+      batchedEpr topo8 (T.apply (unaryIterSome (n := n₁) qWire yWire
+        (fun _ hle' ctrl idx =>
+          if hidx : idx < cnt then clCXWord ctrl tmp (castVec hle' (tbl idx hidx)) else .done)
+        c addrs ancs base s hle)) ≤
+        7 * 2 ^ addrs.length + 12 * (2 ^ addrs.length - 1) := by
+  intro c addrs
+  induction addrs generalizing c with
+  | nil =>
+    intro ancs _ hc_lt hc_not _ _ _ base s hle
+    unfold unaryIterSome
+    rw [T.apply_castStraight, batchedEpr_castStraight]
+    simp only [List.length_nil, pow_zero, Nat.mul_one, Nat.sub_self, Nat.mul_zero, Nat.add_zero]
+    split_ifs with hidx
+    · exact batchedEpr_clCXWord_le T c tmp _ hc_lt (fun w hw => ⟨htmp_lt w hw, fun he => hc_not (he ▸ hw)⟩)
+    · rw [T.apply_done, batchedEpr_done]; omega
+  | cons a rest ih =>
+    intro ancs hlen hc_lt hc_not hancs_lt hancs_not hnd base s hle
+    cases ancs with
+    | nil => simp at hlen
+    | cons t ancs =>
+      have hlen' : ancs.length = rest.length := by simp at hlen; exact hlen
+      have hct : c ≠ t := fun he => (List.nodup_cons.mp hnd).1 (he ▸ List.mem_cons_self)
+      have hnd' : (t :: ancs).Nodup := (List.nodup_cons.mp hnd).2
+      have ht_lt : t < 1355 := hancs_lt t List.mem_cons_self
+      have ht_not : t ∉ tmp := hancs_not t List.mem_cons_self
+      have hancs_lt' : ∀ w ∈ ancs, w < 1355 := fun w hw => hancs_lt w (List.mem_cons_of_mem _ hw)
+      have hancs_not' : ∀ w ∈ ancs, w ∉ tmp := fun w hw => hancs_not w (List.mem_cons_of_mem _ hw)
+      unfold unaryIterSome
+      rw [T.apply_castStraight, batchedEpr_castStraight]
+      let p1 := Straight.gate (n := n₁) (start := s) (.literal (.X a)) (andFwd qWire yWire c a t)
+      let p2 := unaryIterSome (n := n₁) qWire yWire
+        (fun cur hle' ctrl idx =>
+          if hidx : idx < cnt then clCXWord ctrl tmp (castVec hle' (tbl idx hidx)) else .done)
+        t rest ancs base (s + 1) (by omega)
+      let subR := unaryIterSome (n := n₁) qWire yWire
+        (fun cur hle' ctrl idx =>
+          if hidx : idx < cnt then clCXWord ctrl tmp (castVec hle' (tbl idx hidx)) else .done)
+        t rest ancs (base + 2 ^ rest.length) (s + 1 + 2 * (2 ^ rest.length - 1)) (by omega)
+      let p3 := Straight.gate (n := n₁) (.literal (.X a)) (.gate (.literal (.CX c t)) subR)
+      let p4 := andUncomp (n := n₁) (s := s + 1 + 2 * (2 ^ rest.length - 1) + 2 * (2 ^ rest.length - 1)) c a t
+      change batchedEpr topo8 (T.apply (((p1.append p2).append p3).append p4)) ≤ _
+      have hp1_eb : EndsStrongBarrier p1 :=
+        endsStrongBarrier_gate_of _ _ (andFwd_endsStrongBarrier c a t).1 (andFwd_endsStrongBarrier c a t).2
+      have hp3_sb : StartsStrongBarrier p3 := trivial
+      have hp4_sb : StartsStrongBarrier p4 := (andUncomp_barriers c a t).1
+      rw [T.batchedEpr_append_of_startsStrong topo8 _ p4 hp4_sb,
+          T.batchedEpr_append_of_startsStrong topo8 _ p3 hp3_sb,
+          T.batchedEpr_append_of_endsStrong topo8 p1 p2 hp1_eb]
+      have h1 : batchedEpr topo8 (T.apply p1) ≤ 10 := by
+        refine (T.batchedEpr_le_compiledEpr topo8 p1).trans ?_
+        simp only [p1, compiledEpr, templateSlotGate, gateEprCost, Nat.zero_add]
+        exact compiledEpr_andFwd_le c a t
+      have h2 : batchedEpr topo8 (T.apply p2) ≤ 7 * 2 ^ rest.length + 12 * (2 ^ rest.length - 1) :=
+        ih t ancs hlen' ht_lt ht_not hancs_lt' hancs_not' hnd' base (s + 1) (by omega)
+      have h4 : batchedEpr topo8 (T.apply p4) ≤ 1 :=
+        (T.batchedEpr_le_compiledEpr topo8 p4).trans (compiledEpr_andUncomp_le c a t)
+      -- Bound `p3 = X a ; CX c t ; subR`:
+      have hsubR_b : batchedEpr topo8 (T.apply subR) ≤ 7 * 2 ^ rest.length + 12 * (2 ^ rest.length - 1) :=
+        ih t ancs hlen' ht_lt ht_not hancs_lt' hancs_not' hnd'
+          (base + 2 ^ rest.length) (s + 1 + 2 * (2 ^ rest.length - 1)) (by omega)
+      have hsubR_props :
+          (∀ i₁ v₁ g₁ tg₂ r, T.apply subR ≠ .recordGate i₁ v₁ g₁ (.gate tg₂ r)) ∧
+          splitBurst topo8 c (T.apply subR) = ([], T.apply subR) := by
+        cases rest with
+        | nil =>
+          dsimp only [subR]
+          unfold unaryIterSome
+          rw [T.apply_castStraight]
+          have hcs_eq : ∀ {s' e₁ e₂ : Nat} (h : e₁ = e₂) (u : Straight n₂ s' e₁),
+              (∀ i₁ v₁ g₁ tg₂ r, u ≠ .recordGate i₁ v₁ g₁ (.gate tg₂ r)) →
+              splitBurst topo8 c u = ([], u) →
+              (∀ i₁ v₁ g₁ tg₂ r, castStraight h u ≠ .recordGate i₁ v₁ g₁ (.gate tg₂ r)) ∧
+              splitBurst topo8 c (castStraight h u) = ([], castStraight h u) := by
+            rintro _ _ _ rfl _ h1 h2; exact ⟨h1, h2⟩
+          apply hcs_eq
+          · split_ifs
+            · exact (apply_clCXWord_noMix_and_stop T t c hct tmp _).1
+            · rw [T.apply_done]; intro _ _ _ _ _ h; cases h
+          · split_ifs
+            · exact (apply_clCXWord_noMix_and_stop T t c hct tmp _).2
+            · rw [T.apply_done]; exact splitBurst_eq_nil_of_startsBarrier topo8 c .done trivial
+        | cons a' rest' =>
+          cases ancs with
+          | nil => simp at hlen'
+          | cons t' ancs' =>
+            have hsb : StartsStrongBarrier subR :=
+              (unaryIterSome_clQromLoad_barriers _ t a' rest' t' ancs' _ _ _).1
+            have hsb2 : StartsBarrier (T.apply subR) := T.startsBarrier_of_strong subR hsb
+            refine ⟨?_, splitBurst_eq_nil_of_startsBarrier topo8 c (T.apply subR) hsb2⟩
+            dsimp only [subR]
+            unfold unaryIterSome
+            rw [T.apply_castStraight]
+            have hcs_gate : ∀ {s' e₁ e₂ : Nat} (h : e₁ = e₂) (u : Straight n₂ s' e₁),
+                (∀ i₁ v₁ g₁ tg₂ r, u ≠ .recordGate i₁ v₁ g₁ (.gate tg₂ r)) →
+                ∀ i₁ v₁ g₁ tg₂ r, castStraight h u ≠ .recordGate i₁ v₁ g₁ (.gate tg₂ r) := by
+              rintro _ _ _ rfl _ hu; exact hu
+            apply hcs_gate
+            simp only [Straight.append]
+            rw [T.apply_gate_nonP (.literal (.X a')) _ (by intro _ _ _ h; cases h)]
+            intro _ _ _ _ _ h; cases h
+      have h3 : batchedEpr topo8 (T.apply p3) ≤ 1 + batchedEpr topo8 (T.apply subR) := by
+        have hp3_eq : p3 = (Straight.gate (.literal (.X a)) .done).append (.gate (.literal (.CX c t)) subR) := rfl
+        rw [hp3_eq, T.batchedEpr_append_of_endsStrong topo8 (.gate (.literal (.X a)) .done) _
+            (by simp [EndsStrongBarrier, IsStrongBarrierGate, templateSlotGate])]
+        have hx0 : batchedEpr topo8 (T.apply (Straight.gate (n := n₁) (start := s + 1 + 2 * (2 ^ rest.length - 1))
+            (.literal (.X a)) .done)) = 0 :=
+          Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans (by rfl))
+        rw [hx0, Nat.zero_add,
+            T.apply_gate_nonP (.literal (.CX c t)) subR (by intro _ _ _ h; cases h)]
+        exact batchedEpr_gate_cx_le_add_one topo8 (T.mapTG (.literal (.CX c t))) c t
+          (by rw [T.mapTG_slot]; rfl) (T.apply subR) hsubR_props.1 hsubR_props.2
+      have hp : 1 ≤ 2 ^ rest.length := Nat.one_le_pow _ _ (by decide)
+      simp only [List.length_cons, pow_succ']
+      omega
+
+private theorem batchedEpr_clQromLoad_le {n₁ n₂ s : Nat} (T : StraightTransform n₁ n₂)
+    (a : Wire) (rest : List Wire) (hr : rest.length ≤ 5)
+    (ha_lt : a < 1355) (ha_not : a ∉ ybTmp) (ha_not_car : a ∉ ybCarry.take rest.length)
+    (tbl : ∀ v, v < 2 ^ (rest.length + 1) → ClVec ybTmp.length s) :
+    batchedEpr topo8 (T.apply (clQromLoad (n := n₁) qWire yWire a rest
+      (ybCarry.take rest.length) ybTmp tbl)) ≤ 1200 := by
+  have hpool_lt : ∀ w ∈ cleanPool823, w < 1355 := by
+    intro w hw
+    simp only [cleanPool823, List.mem_append, List.mem_range'_1] at hw
+    dsimp only [Wire] at hw ⊢
+    rcases hw with ((h | h) | h) | h <;> omega
+  have htmp_lt : ∀ w ∈ ybTmp, w < 1355 := fun w hw => hpool_lt w (List.mem_of_mem_take hw)
+  have hancs_lt : ∀ w ∈ ybCarry.take rest.length, w < 1355 := fun w hw =>
+    hpool_lt w (List.mem_of_mem_drop (List.mem_of_mem_take (List.mem_of_mem_take hw)))
+  have hdisj_tmp_car : ∀ w ∈ ybCarry, w ∉ ybTmp := by
+    have hnd := yb_nodup
+    have hcnt := List.nodup_iff_count.mp hnd
+    intro w hw hwt
+    have hc := hcnt w
+    have h1 : 1 ≤ ybTmp.count w := List.count_pos_iff.mpr hwt
+    have h2 : 1 ≤ ybCarry.count w := List.count_pos_iff.mpr hw
+    simp only [List.count_cons, List.count_append] at hc
+    omega
+  have hancs_not : ∀ w ∈ ybCarry.take rest.length, w ∉ ybTmp := fun w hw =>
+    hdisj_tmp_car w (List.mem_of_mem_take hw)
+  have hcar_nd : (ybCarry.take rest.length).Nodup := by
+    have hnd := yb_nodup
+    have hcar : ybCarry.Nodup := by
+      have h1 : (pointX ++ ybTmp ++ pointY ++ ybCarry).Nodup :=
+        (List.nodup_cons.mp (List.nodup_cons.mp (List.nodup_cons.mp
+          (List.nodup_cons.mp (List.nodup_cons.mp (List.nodup_cons.mp
+            (List.nodup_cons.mp hnd).2).2).2).2).2).2).2
+      exact (List.nodup_append.mp h1).2.1
+    exact hcar.sublist (List.take_sublist _ _)
+  have hnd : (a :: ybCarry.take rest.length).Nodup := List.nodup_cons.mpr ⟨ha_not_car, hcar_nd⟩
+  have hlen : (ybCarry.take rest.length).length = rest.length := by
+    rw [List.length_take, ybCarry_len]; omega
+  unfold clQromLoad unaryIterRoot
+  rw [T.apply_castStraight, batchedEpr_castStraight]
+  rw [T.batchedEpr_append_of_startsStrong topo8 _ _ (by trivial)]
+  have hx_split : ∀ {e' s' : Nat} (u : Straight n₁ s' e'),
+      batchedEpr topo8 (T.apply (.gate (.literal (.X a)) u)) = batchedEpr topo8 (T.apply u) := by
+    intro e' s' u
+    have heq : Straight.gate (n := n₁) (.literal (.X a)) u =
+        (Straight.gate (.literal (.X a)) .done).append u := rfl
+    rw [heq, T.batchedEpr_append_of_endsStrong topo8 (.gate (.literal (.X a)) .done) u trivial]
+    have hx0 : batchedEpr topo8 (T.apply (Straight.gate (n := n₁) (start := s') (.literal (.X a)) .done)) = 0 :=
+      Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans (by rfl))
+    rw [hx0, Nat.zero_add]
+  rw [hx_split, hx_split]
+  have hL := batchedEpr_unaryIterSome_clCXWord_le T ybTmp htmp_lt (2 ^ (rest.length + 1)) tbl
+    a rest (ybCarry.take rest.length) hlen ha_lt ha_not hancs_lt hancs_not hnd 0 s le_rfl
+  have hR := batchedEpr_unaryIterSome_clCXWord_le T ybTmp htmp_lt (2 ^ (rest.length + 1)) tbl
+    a rest (ybCarry.take rest.length) hlen ha_lt ha_not hancs_lt hancs_not hnd
+    (2 ^ rest.length) (s + 2 * (2 ^ rest.length - 1)) (by omega)
+  have hpow : 2 ^ rest.length ≤ 32 :=
+    (Nat.pow_le_pow_right (by decide : 0 < 2) hr).trans (by decide)
+  omega
+
+private theorem batchedEpr_yBlindChunksLoop_wrap_le {n₁ n₂ : Nat} (T : StraightTransform n₁ n₂)
+    (chunks : List (Wire × List Wire))
+    (hch : ∀ ch ∈ chunks, 1 ≤ ch.2.length ∧ ch.2.length ≤ 5 ∧
+      ch.1 < 1355 ∧ ch.1 ∉ ybTmp ∧ ch.1 ∉ ybCarry) :
+    ∀ {s0 s e : Nat} (pref : Straight n₁ s0 s), compiledEpr topo8 pref = 0 →
+      ∀ (base : ClVec 256 s)
+      (suff : Straight n₁ (s + chunksTotalLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad chunks) e),
+      compiledEpr topo8 suff = 0 →
+      batchedEpr topo8 (T.apply ((pref.append (yBlindChunksLoop (n := n₁) qWire yWire ybCl0 ybCl1 ybFK ybFW
+        ybTmp pointY ybCarry ybCout ybCin ybZpad chunks s base)).append suff)) ≤
+        9100 * chunks.length := by
   have hcl_qpu : ∀ w ∈ ([ybCl0, ybCl1] : List Wire), topo8.owner w = (0 : Fin 8) := fun w hw => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
     rcases hw with rfl | rfl
     · exact owner8_ybCl0
     · exact owner8_ybCl1
-  obtain ⟨_, hsd1, _, _⟩ := (clChunkTableP_spec (n := n) ybCl0 ybCl1 ybCl0_ne_ybCl1
-    (2 ^ (rest.length + 1)) s base).exists_eval
-  have hp1 : compiledEpr topo8 (clChunkTableP (n := n) ybCl0 ybCl1 (2 ^ (rest.length + 1)) s base) = 0 :=
-    compiledEpr_eq_zero_of_straightWires_qpu topo8 (0 : Fin 8) ([ybCl0, ybCl1]) hcl_qpu _ hsd1.wires
-  have hlen : (ybCarry.take rest.length).length = rest.length := by
-    rw [List.length_take, ybCarry_len]; omega
-  have hnc2 : NoCCX (clQromLoad (n := n) qWire yWire a rest (ybCarry.take rest.length) ybTmp
-      (fun v hv i => clChunkTableEntry (2 ^ (rest.length + 1)) s v hv ⟨i.val % 256, Nat.mod_lt _ (by decide)⟩)) := by
-    unfold clQromLoad
-    exact noCCX_unaryIterRoot qWire yWire _ (fun _ _ _ _ => by dsimp only; split_ifs; exact noCCX_clCXWord _ _ _; trivial) _ _ _ _ _
-  have hp2_epr := compiledEpr_le_gateSlots_of_noCCX topo8 _ hnc2
-  have hp2_sl := clQromLoad_slots (n := n) qWire yWire a rest (ybCarry.take rest.length) ybTmp hlen
-    (fun v hv i => clChunkTableEntry (2 ^ (rest.length + 1)) s v hv ⟨i.val % 256, Nat.mod_lt _ (by decide)⟩)
-  have htmp_eq : ybTmp.length = 256 := ybTmp_len
-  have hnc3 : NoCCX (winAddProg (n := n)
-      (s := s + 256 + 3589 * 2 ^ (rest.length + 1) + 4 * (2 ^ rest.length - 1))
-      qWire yWire ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad) := by
-    unfold winAddProg; apply noCCX_castStraight; exact noCCX_compileProg qWire yWire _
-  have hp3_epr := compiledEpr_le_gateSlots_of_noCCX topo8 _ hnc3
-  have hp3_sl : (winAddProg (n := n)
-      (s := s + 256 + 3589 * 2 ^ (rest.length + 1) + 4 * (2 ^ rest.length - 1))
-      qWire yWire ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad).gateSlots ≤ 80000 :=
-    (winAddProg_slots (n := n)
-      (s := s + 256 + 3589 * 2 ^ (rest.length + 1) + 4 * (2 ^ rest.length - 1))
-      qWire yWire ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad
-      (by decide) (by decide) (by decide) ybTmp_len pointY_len ybCarry_len).trans
-      (by dsimp only [ybFK, ybFW]; omega)
-  let s3 := s + 256 + 3589 * 2 ^ (rest.length + 1) + 4 * (2 ^ rest.length - 1) +
-    winAddMeas ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad
-  have hp4 := compiledEpr_clQromClear_le (n := n) (s := s3) a rest hr
-    (fun v hv => castVec (show s + 256 + 3589 * 2 ^ (rest.length + 1) ≤ s3 by omega)
-      (fun i => clChunkTableEntry (2 ^ (rest.length + 1)) s v hv ⟨i.val % 256, Nat.mod_lt _ (by decide)⟩))
-  let s4 := s3 + ybTmp.length + 2 ^ (rest.length + 1) * (2 * ybTmp.length + 1) + 4 * (2 ^ rest.length - 1)
-  obtain ⟨_, hsd5, _, _⟩ := (clMul2PowModP_spec (n := n) ybCl0 ybCl1 ybCl0_ne_ybCl1
-    (rest.length + 1) s4 (castVec (show s ≤ s4 by omega) base)).exists_eval
-  have hp5 : compiledEpr topo8 (clMul2PowModP (n := n) ybCl0 ybCl1 (rest.length + 1) s4
-      (castVec (show s ≤ s4 by omega) base)) = 0 :=
-    compiledEpr_eq_zero_of_straightWires_qpu topo8 (0 : Fin 8) ([ybCl0, ybCl1]) hcl_qpu _ hsd5.wires
-  have hpow : 2 ^ (rest.length + 1) ≤ 64 :=
-    (Nat.pow_le_pow_right (by decide : 0 < 2) (show rest.length + 1 ≤ 6 by omega)).trans (by decide)
-  have hmul_tmp : 2 ^ (rest.length + 1) * ybTmp.length ≤ 64 * 256 := by
-    rw [htmp_eq]; exact Nat.mul_le_mul_right 256 hpow
-  dsimp only [s3, s4] at hp4 hp5 ⊢
-  omega
-
-private theorem compiledEpr_yBlindChunksLoop_le {n : Nat}
-    (chunks : List (Wire × List Wire)) (hch : ∀ ch ∈ chunks, ch.2.length ≤ 5) :
-    ∀ (s : Nat) (base : ClVec 256 s),
-      compiledEpr topo8 (yBlindChunksLoop (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW
-        ybTmp pointY ybCarry ybCout ybCin ybZpad chunks s base) ≤ 110000 * chunks.length := by
   induction chunks with
-  | nil => intro _ _; simp [yBlindChunksLoop, compiledEpr_castStraight, compiledEpr]
+  | nil =>
+    intro s0 s e pref hpref base suff hsuff
+    unfold yBlindChunksLoop
+    have hcs_app : ∀ {a b c₁ c₂ d : Nat} (h : c₁ = c₂) (p : Straight n₁ a b)
+        (q : Straight n₁ b c₁) (r : Straight n₁ c₂ d),
+        (p.append (castStraight h q)).append r = (p.append q).append (h ▸ r) := by
+      rintro _ _ _ _ _ rfl _ _ _; rfl
+    rw [hcs_app, straight_append_done]
+    refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
+    rw [compiledEpr_append, hpref, Nat.zero_add]
+    have htr : ∀ {c₁ c₂ : Nat} (h : c₁ = c₂) (r : Straight n₁ c₂ e),
+        compiledEpr topo8 (h ▸ r) = compiledEpr topo8 r := by rintro _ _ rfl _; rfl
+    rw [htr (by unfold chunksTotalLen; simp) suff, hsuff]; simp
   | cons ch cs ih =>
-    intro s base
+    intro s0 s e pref hpref base suff hsuff
     rcases ch with ⟨a, rest⟩
-    simp only [yBlindChunksLoop, compiledEpr_castStraight, compiledEpr_append, List.length_cons]
-    have h1 := compiledEpr_yBlindOneChunk_le (n := n) a rest (hch (a, rest) List.mem_cons_self) base
-    have h2 := ih (fun c hc => hch c (List.mem_cons_of_mem _ hc))
-      (s + chunkStepLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad rest.length)
+    have hca := hch (a, rest) List.mem_cons_self
+    dsimp only at hca
+    have hlen : (ybCarry.take rest.length).length = rest.length := by
+      rw [List.length_take, ybCarry_len]; omega
+    unfold yBlindChunksLoop
+    dsimp only
+    have hcs_loop : ∀ {a' b' c₁ c₂ d' : Nat} (h : c₁ = c₂) (p : Straight n₁ a' b')
+        (q : Straight n₁ b' c₁) (r : Straight n₁ c₂ d'),
+        (p.append (castStraight h q)).append r = (p.append q).append (h ▸ r) := by
+      rintro _ _ _ _ _ rfl _ _ _; rfl
+    rw [hcs_loop]
+    have hlen_cons : s + chunkStepLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad rest.length +
+        chunksTotalLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad cs =
+      s + chunksTotalLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad ((a, rest) :: cs) := by
+      rw [show chunksTotalLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad ((a, rest) :: cs) =
+        chunkStepLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad rest.length +
+        chunksTotalLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad cs by rw [chunksTotalLen]]
+      omega
+    set suff' := hlen_cons ▸ suff
+    have hsuff' : compiledEpr topo8 suff' = 0 := by
+      have htr : ∀ {c₁ c₂ : Nat} (h : c₁ = c₂) (r : Straight n₁ c₂ e),
+          compiledEpr topo8 (h ▸ r) = compiledEpr topo8 r := by rintro _ _ rfl _; rfl
+      exact (htr hlen_cons suff).trans hsuff
+    unfold yBlindOneChunk
+    dsimp only
+    -- Peel `castStraight` out of `yBlindOneChunk`
+    have hcs_mid : ∀ {a' b' c₁ c₂ d' e' : Nat} (h : c₁ = c₂) (u : Straight n₁ a' b')
+        (v : Straight n₁ b' c₁) (w : Straight n₁ c₂ d') (z : Straight n₁ d' e'),
+        (u.append ((castStraight h v).append w)).append z =
+          (u.append v).append ((h ▸ w).append z) := by
+      rintro _ _ _ _ _ _ rfl u v w z
+      dsimp only [castStraight]
+      rw [← straight_append_assoc u v w, straight_append_assoc (u.append v) w z]
+    rw [hcs_mid]
+    let s1 := s + 256 + 3589 * 2 ^ (rest.length + 1)
+    let s2 := s1 + 4 * (2 ^ rest.length - 1)
+    let s3 := s2 + winAddMeas ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad
+    let s4 := s3 + ybTmp.length + 2 ^ (rest.length + 1) * (2 * ybTmp.length + 1) + 4 * (2 ^ rest.length - 1)
+    set p1 := clChunkTableP (n := n₁) ybCl0 ybCl1 (2 ^ (rest.length + 1)) s base
+    set p2 := clQromLoad (n := n₁) qWire yWire a rest (ybCarry.take rest.length) ybTmp
+      (fun v hv i => clChunkTableEntry (2 ^ (rest.length + 1)) s v hv ⟨i.val % 256, Nat.mod_lt _ (by decide)⟩)
+    set p3 := winAddProg (n := n₁) (s := s2) qWire yWire ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad
+    set p4 := clQromClear (n := n₁) (s := s3) qWire yWire ybCl0 ybCl1 a rest (ybCarry.take rest.length) ybTmp
+      (fun v hv => castVec (show s1 ≤ s3 by omega)
+        (fun i => clChunkTableEntry (2 ^ (rest.length + 1)) s v hv ⟨i.val % 256, Nat.mod_lt _ (by decide)⟩))
+    set p5 := clMul2PowModP (n := n₁) ybCl0 ybCl1 (rest.length + 1) s4 (castVec (show s ≤ s4 by omega) base)
+    -- Reassociate `((pref ++ ((((p1 ++ p2) ++ p3) ++ p4) ++ p5)) ++ (restLoop ++ suff'))`
+    -- into `((pref ++ p1) ++ ((p2 ++ p3) ++ p4)) ++ ((p5 ++ restLoop) ++ suff')`!
+    rw [← straight_append_assoc pref ((((p1.append p2).append p3).append p4)) p5,
+        straight_append_assoc (pref.append (((p1.append p2).append p3).append p4)) p5 _,
+        ← straight_append_assoc p5 _ suff']
+    have hp4b : StartsStrongBarrier p4 ∧ EndsStrongBarrier p4 ∧ IsNonEmpty p4 :=
+      clQromClear_barriers (n := n₁) a rest (ybCarry.take rest.length) hca.1 hlen _
+    have hp2b : StartsStrongBarrier p2 ∧ EndsStrongBarrier p2 ∧ IsNonEmpty p2 :=
+      clQromLoad_barriers (n := n₁) a rest (ybCarry.take rest.length) ybTmp hca.1 hlen _
+    -- Split off `(p5 ++ restLoop) ++ suff'` using `EndsStrongBarrier p4`!
+    rw [T.batchedEpr_append_of_endsStrong topo8 _ _
+          (endsStrongBarrier_append _ _ (endsStrongBarrier_append _ _ hp4b.2.1 hp4b.2.2)
+            (isNonEmpty_append_right _ _ hp4b.2.2))]
+    -- Bound the right tail `(p5 ++ restLoop) ++ suff'` via IH!
+    obtain ⟨_, hsd5, _, _⟩ := (clMul2PowModP_spec (n := n₁) ybCl0 ybCl1 ybCl0_ne_ybCl1
+      (rest.length + 1) s4 (castVec (show s ≤ s4 by omega) base)).exists_eval
+    have hp5_epr : compiledEpr topo8 p5 = 0 :=
+      compiledEpr_eq_zero_of_straightWires_qpu topo8 (0 : Fin 8) ([ybCl0, ybCl1]) hcl_qpu _ hsd5.wires
+    have hstep_eq : s4 + 3589 * (rest.length + 1) =
+        s + chunkStepLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad rest.length := by
+      unfold chunkStepLen; dsimp only [s4, s3, s2, s1]; ring
+    have hcast_eq : ∀ {a' c₁ c₂ d' : Nat} (h : c₁ = c₂) (u : Straight n₁ a' c₁)
+        (q : Straight n₁ c₂ d') (v : Straight n₁ d' e),
+        batchedEpr topo8 (T.apply ((u.append (h.symm ▸ q)).append v)) =
+          batchedEpr topo8 (T.apply (((castStraight h u).append q).append v)) := by
+      rintro _ _ _ _ rfl _ _ _; rfl
+    rw [hcast_eq hstep_eq]
+    have htail := ih (fun c' hc' => hch c' (List.mem_cons_of_mem _ hc'))
+      (castStraight hstep_eq p5) (by rw [compiledEpr_castStraight]; exact hp5_epr)
       (yBlindOneChunkBaseOut ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad rest.length s base)
+      suff' hsuff'
+    -- Now split left `pref ++ (((p1 ++ p2) ++ p3) ++ p4)` at `p4`, `p3`, `p2`!
+    rw [← straight_append_assoc pref ((p1.append p2).append p3) p4,
+        ← straight_append_assoc pref (p1.append p2) p3,
+        ← straight_append_assoc pref p1 p2,
+        T.batchedEpr_append_of_startsStrong topo8 _ p4 hp4b.1,
+        T.batchedEpr_append_of_endsStrong topo8 _ p3 (endsStrongBarrier_append _ _ hp2b.2.1 hp2b.2.2),
+        T.batchedEpr_append_of_startsStrong topo8 _ p2 hp2b.1]
+    obtain ⟨_, hsd1, _, _⟩ := (clChunkTableP_spec (n := n₁) ybCl0 ybCl1 ybCl0_ne_ybCl1
+      (2 ^ (rest.length + 1)) s base).exists_eval
+    have hp1_epr : compiledEpr topo8 p1 = 0 :=
+      compiledEpr_eq_zero_of_straightWires_qpu topo8 (0 : Fin 8) ([ybCl0, ybCl1]) hcl_qpu _ hsd1.wires
+    have hpref1 : batchedEpr topo8 (T.apply (pref.append p1)) = 0 :=
+      Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans
+        (by rw [compiledEpr_append, hpref, hp1_epr]))
+    have hp2_b : batchedEpr topo8 (T.apply p2) ≤ 1200 :=
+      batchedEpr_clQromLoad_le T a rest hca.2.1 hca.2.2.1 hca.2.2.2.1
+        (fun hm => hca.2.2.2.2 (List.mem_of_mem_take hm)) _
+    have hp3_b : batchedEpr topo8 (T.apply p3) ≤ 7100 :=
+      (T.batchedEpr_le_compiledEpr topo8 p3).trans compiledEpr_winAddProg_le
+    have hp4_b : batchedEpr topo8 (T.apply p4) ≤ 744 :=
+      (T.batchedEpr_le_compiledEpr topo8 p4).trans (compiledEpr_clQromClear_le a rest hca.2.1 _)
+    simp only [List.length_cons]
     omega
 
-private theorem compiledEpr_yBlindDivPre_le {n s : Nat} (kVec k0Vec : ClVec 256 s) :
-    compiledEpr topo8 (yBlindDivPre (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW pointX
-      ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len kVec k0Vec) ≤ 5200000 := by
+private theorem batchedEpr_yBlindDivPre_le {n₁ n₂ s : Nat} (T : StraightTransform n₁ n₂)
+    (kVec k0Vec : ClVec 256 s) :
+    batchedEpr topo8 (T.apply (yBlindDivPre (n := n₁) qWire yWire ybCl0 ybCl1 ybFK ybFW pointX
+      ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len kVec k0Vec)) ≤ 420000 := by
   unfold yBlindDivPre
-  rw [compiledEpr_castStraight, compiledEpr_append, compiledEpr_append, compiledEpr_append]
-  have h1 := compiledEpr_yBlindExactRSub_le (n := n) k0Vec
-  have hmem : ∀ ch ∈ split6_4 pointX, ch.2.length ≤ 5 := fun ch hch => by
-    have := (split6_4_chunk_props pointX ch hch).1; omega
-  have hlen : (split6_4 pointX).length ≤ 44 := by decide
+  rw [T.apply_castStraight, batchedEpr_castStraight]
   let s1 := s + exactRSubMeas ybTmp pointY ybCarry ybCout ybCin ybZpad
-  have h2 := (compiledEpr_yBlindChunksLoop_le (n := n) (split6_4 pointX) hmem s1
-    (castVec (by omega) kVec)).trans (Nat.mul_le_mul_left 110000 hlen)
   let s2 := s1 + chunksTotalLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad (split6_4 pointX)
-  obtain ⟨_, hsd3, _, _⟩ := (clNegModP_spec (n := n) ybCl0 ybCl1 ybCl0_ne_ybCl1 s2
-    (castVec (by omega) k0Vec)).exists_eval
-  have h3 : compiledEpr topo8 (clNegModP (n := n) ybCl0 ybCl1 s2 (castVec (by omega) k0Vec)) = 0 :=
+  have hb1 := yBlindExactRSub_barriers (n := n₁) k0Vec
+  have hb4 := yBlindAddConst_barriers (n := n₁) (vec256ToTmp ybTmp_len (clNegModPOut s2))
+  rw [T.batchedEpr_append_of_startsStrong topo8 _ _ hb4.1,
+      straight_append_assoc,
+      T.batchedEpr_append_of_endsStrong topo8 _ _ hb1.2.1]
+  have h1 : batchedEpr topo8 (T.apply (yBlindExactRSub (n := n₁) qWire yWire ybTmp pointY ybCarry
+      ybCout ybCin ybZpad ybTmp_len k0Vec)) ≤ 12900 :=
+    (T.batchedEpr_le_compiledEpr topo8 _).trans (compiledEpr_yBlindExactRSub_le k0Vec)
+  have h4 : batchedEpr topo8 (T.apply (yBlindAddConst (n := n₁) qWire yWire ybFK ybFW ybTmp pointY
+      ybCarry ybCout ybCin ybZpad (vec256ToTmp ybTmp_len (clNegModPOut s2)))) ≤ 7100 :=
+    (T.batchedEpr_le_compiledEpr topo8 _).trans (compiledEpr_yBlindAddConst_le _)
+  obtain ⟨_, hsd3, _, _⟩ := (clNegModP_spec (n := n₁) ybCl0 ybCl1 ybCl0_ne_ybCl1 s2
+    (castVec (show s ≤ s2 by omega) k0Vec)).exists_eval
+  have h3 : compiledEpr topo8 (clNegModP (n := n₁) ybCl0 ybCl1 s2 (castVec (show s ≤ s2 by omega) k0Vec)) = 0 :=
     compiledEpr_eq_zero_of_straightWires_qpu topo8 (0 : Fin 8) ([ybCl0, ybCl1])
       (fun w hw => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
@@ -3206,20 +3892,49 @@ private theorem compiledEpr_yBlindDivPre_le {n s : Nat} (kVec k0Vec : ClVec 256 
         · exact owner8_ybCl0
         · exact owner8_ybCl1)
       _ hsd3.wires
-  have h4 := compiledEpr_yBlindAddConst_le (n := n) (vec256ToTmp ybTmp_len (clNegModPOut s2))
-  dsimp only [s1, s2] at h2 h3 h4
+  have h23 := batchedEpr_yBlindChunksLoop_wrap_le T (split6_4 pointX) split6_4_pointX_props
+    (.done : Straight n₁ s1 s1) rfl (castVec (show s ≤ s1 by omega) kVec)
+    (clNegModP (n := n₁) ybCl0 ybCl1 s2 (castVec (show s ≤ s2 by omega) k0Vec)) h3
+  have hlen : (split6_4 pointX).length ≤ 43 := split6_4_length_le pointX
+  have h23' : batchedEpr topo8 (T.apply ((yBlindChunksLoop (n := n₁) qWire yWire ybCl0 ybCl1 ybFK ybFW
+      ybTmp pointY ybCarry ybCout ybCin ybZpad (split6_4 pointX) s1 (castVec (show s ≤ s1 by omega) kVec)).append
+      (clNegModP (n := n₁) ybCl0 ybCl1 s2 (castVec (show s ≤ s2 by omega) k0Vec)))) ≤ 9100 * 43 :=
+    h23.trans (Nat.mul_le_mul_left 9100 hlen)
+  dsimp only [s1, s2] at h23' h4 ⊢
   omega
 
-private theorem compiledEpr_yBlindMulPost_le {n s : Nat} (kVec k0Vec : ClVec 256 s) :
-    compiledEpr topo8 (yBlindMulPost (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW pointX
-      ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len kVec k0Vec) ≤ 5200000 := by
+private theorem yBlindDivPre_endsStrongBarrier {n s : Nat} (kVec k0Vec : ClVec 256 s) :
+    EndsStrongBarrier (yBlindDivPre (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW pointX
+      ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len kVec k0Vec) := by
+  unfold yBlindDivPre
+  let s1 := s + exactRSubMeas ybTmp pointY ybCarry ybCout ybCin ybZpad
+  let s2 := s1 + chunksTotalLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad (split6_4 pointX)
+  have hb4 := yBlindAddConst_barriers (n := n) (vec256ToTmp ybTmp_len (clNegModPOut s2))
+  exact endsStrongBarrier_castStraight _ _ (endsStrongBarrier_append _ _ hb4.2.1 hb4.2.2)
+
+private theorem batchedEpr_yBlindMulPost_le {n₁ n₂ s : Nat} (T : StraightTransform n₁ n₂)
+    (kVec k0Vec : ClVec 256 s) :
+    batchedEpr topo8 (T.apply (yBlindMulPost (n := n₁) qWire yWire ybCl0 ybCl1 ybFK ybFW pointX
+      ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len kVec k0Vec)) ≤ 420000 := by
   unfold yBlindMulPost
-  rw [compiledEpr_castStraight, compiledEpr_append, compiledEpr_append, compiledEpr_append]
-  have h1 := compiledEpr_yBlindAddConst_le (n := n) (vec256ToTmp ybTmp_len k0Vec)
+  rw [T.apply_castStraight, batchedEpr_castStraight]
   let s1 := s + winAddMeas ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad
-  obtain ⟨_, hsd2, _, _⟩ := (clNegModP_spec (n := n) ybCl0 ybCl1 ybCl0_ne_ybCl1 s1
-    (castVec (by omega) kVec)).exists_eval
-  have h2 : compiledEpr topo8 (clNegModP (n := n) ybCl0 ybCl1 s1 (castVec (by omega) kVec)) = 0 :=
+  let s2 := s1 + 3330
+  let s3 := s2 + chunksTotalLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad (split6_4 pointX)
+  have hb1 := yBlindAddConst_barriers (n := n₁) (vec256ToTmp ybTmp_len k0Vec)
+  have hb4 := yBlindExactRSub_barriers (n := n₁) (castVec (show s ≤ s3 by omega) k0Vec)
+  rw [T.batchedEpr_append_of_startsStrong topo8 _ _ hb4.1,
+      straight_append_assoc,
+      T.batchedEpr_append_of_endsStrong topo8 _ _ hb1.2.1]
+  have h1 : batchedEpr topo8 (T.apply (yBlindAddConst (n := n₁) qWire yWire ybFK ybFW ybTmp pointY
+      ybCarry ybCout ybCin ybZpad (vec256ToTmp ybTmp_len k0Vec))) ≤ 7100 :=
+    (T.batchedEpr_le_compiledEpr topo8 _).trans (compiledEpr_yBlindAddConst_le _)
+  have h4 : batchedEpr topo8 (T.apply (yBlindExactRSub (n := n₁) qWire yWire ybTmp pointY ybCarry
+      ybCout ybCin ybZpad ybTmp_len (castVec (show s ≤ s3 by omega) k0Vec))) ≤ 12900 :=
+    (T.batchedEpr_le_compiledEpr topo8 _).trans (compiledEpr_yBlindExactRSub_le _)
+  obtain ⟨_, hsd2, _, _⟩ := (clNegModP_spec (n := n₁) ybCl0 ybCl1 ybCl0_ne_ybCl1 s1
+    (castVec (show s ≤ s1 by omega) kVec)).exists_eval
+  have h2 : compiledEpr topo8 (clNegModP (n := n₁) ybCl0 ybCl1 s1 (castVec (show s ≤ s1 by omega) kVec)) = 0 :=
     compiledEpr_eq_zero_of_straightWires_qpu topo8 (0 : Fin 8) ([ybCl0, ybCl1])
       (fun w hw => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
@@ -3227,16 +3942,28 @@ private theorem compiledEpr_yBlindMulPost_le {n s : Nat} (kVec k0Vec : ClVec 256
         · exact owner8_ybCl0
         · exact owner8_ybCl1)
       _ hsd2.wires
-  have hmem : ∀ ch ∈ split6_4 pointX, ch.2.length ≤ 5 := fun ch hch => by
-    have := (split6_4_chunk_props pointX ch hch).1; omega
-  have hlen : (split6_4 pointX).length ≤ 44 := by decide
-  let s2 := s1 + 3330
-  have h3 := (compiledEpr_yBlindChunksLoop_le (n := n) (split6_4 pointX) hmem s2
-    (clNegModPOut s1)).trans (Nat.mul_le_mul_left 110000 hlen)
-  let s3 := s2 + chunksTotalLen ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad (split6_4 pointX)
-  have h4 := compiledEpr_yBlindExactRSub_le (n := n) (castVec (show s ≤ s3 by omega) k0Vec)
-  dsimp only [s1, s2, s3] at h2 h3 h4
+  have h23 := batchedEpr_yBlindChunksLoop_wrap_le T (split6_4 pointX) split6_4_pointX_props
+    (clNegModP (n := n₁) ybCl0 ybCl1 s1 (castVec (show s ≤ s1 by omega) kVec)) h2
+    (clNegModPOut s1) (.done : Straight n₁ s3 s3) rfl
+  rw [straight_append_done] at h23
+  have hlen : (split6_4 pointX).length ≤ 43 := split6_4_length_le pointX
+  have h23' : batchedEpr topo8 (T.apply ((clNegModP (n := n₁) ybCl0 ybCl1 s1 (castVec (show s ≤ s1 by omega) kVec)).append
+      (yBlindChunksLoop (n := n₁) qWire yWire ybCl0 ybCl1 ybFK ybFW ybTmp pointY ybCarry ybCout ybCin ybZpad
+        (split6_4 pointX) s2 (clNegModPOut s1)))) ≤ 9100 * 43 :=
+    h23.trans (Nat.mul_le_mul_left 9100 hlen)
+  dsimp only [s1, s2, s3] at h23' h4 ⊢
   omega
+
+private theorem yBlindMulPost_startsStrongBarrier {n s : Nat} (kVec k0Vec : ClVec 256 s) :
+    StartsStrongBarrier (yBlindMulPost (n := n) qWire yWire ybCl0 ybCl1 ybFK ybFW pointX
+      ybTmp pointY ybCarry ybCout ybCin ybZpad ybTmp_len kVec k0Vec) := by
+  unfold yBlindMulPost
+  have hb1 := yBlindAddConst_barriers (n := n) (vec256ToTmp ybTmp_len k0Vec)
+  exact startsStrongBarrier_castStraight _ _
+    (startsStrongBarrier_append _ _
+      (startsStrongBarrier_append _ _ (startsStrongBarrier_append _ _ hb1.1 hb1.2.2)
+        (isNonEmpty_append_left _ _ hb1.2.2))
+      (isNonEmpty_append_left _ _ (isNonEmpty_append_left _ _ hb1.2.2)))
 
 /-! ### Batched `compiledFixup16` & `compiledFixup17` (`680,000,000` → `30,000` EPR!!) -/
 
@@ -3543,7 +4270,7 @@ private theorem fixupBackend_barriers (k : Nat) (hk : k = 16 ∨ k = 17)
   · simp only [↓reduceDIte]; exact compiledFixup16_barriers _ cur rs
   · simp only [show (17 : Nat) ≠ 16 by decide, ↓reduceDIte]; exact compiledFixup17_barriers _ cur rs
 
-/-! ### Full Window & Full 27-Window Program Batched EPR Bounds (`≤ 1.6B` EPR!) -/
+/-! ### Full Window & Full 27-Window Program Batched EPR Bounds (`≤ 635M` EPR!) -/
 
 private theorem circuitEpr_eq_zero_of_wires_qpu (q : Fin 8) (S : List Wire)
     (hS : ∀ w ∈ S, owner8 w = q) (c : Circuit) (hc : circuitWires c ⊆ S) :
@@ -3562,12 +4289,12 @@ private theorem circuitEpr_eq_zero_of_wires_qpu (q : Fin 8) (S : List Wire)
       exact List.mem_flatMap.mpr ⟨g', List.mem_cons_of_mem _ hg', hw'⟩))
 
 /-- Batched EPR bound per full window (`signedBodyCore1355`):
-    - `k = 16`: **`≤ 58,700,000`** (down from `243,000,000` — **4.14× reduction**!)
-    - `k = 17`: **`≤ 59,600,000`** (down from `1,012,000,000` — **17× reduction**!) -/
+    - `k = 16`: **`≤ 23,350,000`** (down from `243,000,000` — **10.4× reduction**!)
+    - `k = 17`: **`≤ 24,200,000`** (down from `1,012,000,000` — **41.8× reduction**!) -/
 private theorem batchedEpr_signedBodyCore1355_le {n₂ : Nat} (k : Nat) (hk : k = 16 ∨ k = 17)
     (T : StraightTransform (2 ^ k) n₂) (start : Nat) :
     batchedEpr topo8 (T.apply (signedBodyCore1355 k hk start)) ≤
-      if k = 16 then 58700000 else 59600000 := by
+      if k = 16 then 23350000 else 24200000 := by
   unfold signedBodyCore1355 signedBodyDet1355
   rw [T.apply_castFinish, batchedEpr_castFinish]
   -- `sampleUniformBits ybCl0 1024` ends with a strong barrier (`.measure`)!
@@ -3595,7 +4322,7 @@ private theorem batchedEpr_signedBodyCore1355_le {n₂ : Nat} (k : Nat) (hk : k 
           (endsStrongBarrier_castStraight _ _ (endsStrongBarrier_append _ _ (hp15_eb _) (hp15_ne_all _)))
           (isNonEmpty_castStraight _ _ (isNonEmpty_append_right _ _ (hp15_ne_all _)))),
       hcs_app_r, T.apply_castStraight, batchedEpr_castStraight]
-  -- Now re-associate at every barrier (`p2, p3, p8, p12, p13, p14, p15`)!
+  -- Now re-associate at every barrier (`p2, p3, p4, p6, p8, p9, p11, p12, p13, p14, p15`)!
   set p1 := compileProgFixed (n := 2 ^ k) (lowQCondNegY (signW k)) (start + 1024)
   set p2 := loadRSubClear256 hk .x lowQXRSub (start + 1024 + compileProgLen (lowQCondNegY (signW k)))
   set p3 := loadRSubClear256 hk .y lowQYRSub _
@@ -3657,58 +4384,57 @@ private theorem batchedEpr_signedBodyCore1355_le {n₂ : Nat} (k : Nat) (hk : k 
       (s := start + 1024 + bodyDetLen k hk) (signDecode k))) = 0 :=
     Nat.eq_zero_of_le_zero ((T.batchedEpr_le_compiledEpr topo8 _).trans
       (by rw [compiledEpr_literalProgram]; exact (circuitEpr_eq_zero_of_wires_qpu (0 : Fin 8) (bankW k) hbank (signDecode k) (signDecode_wires k)).le))
-  have hNeg_le : ∀ s', compiledEpr topo8 (compileProgFixed (n := 2 ^ k) (lowQCondNegY (signW k)) s') ≤ 28000 := by
-    intro s'
-    have h1 := compiledEpr_compileProgFixed_tight_le (n := 2 ^ k) (lowQCondNegY (signW k)) s'
-    have h2 := lowQCondNegY_slots (signW k)
-    have h3 := (lowQCondNegY_counts (signW k)).1
-    omega
-  have hp1_b : batchedEpr topo8 (T.apply (pEnc.append p1)) ≤ 28000 := by
+  have hNeg_le : ∀ s', compiledEpr topo8 (compileProgFixed (n := 2 ^ k) (lowQCondNegY (signW k)) s') ≤ 5400 :=
+    fun s' => compiledEpr_lowQCondNegY_le (signW k) s'
+  have hp1_b : batchedEpr topo8 (T.apply (pEnc.append p1)) ≤ 5400 := by
     refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
     rw [compiledEpr_append, hEnc0, Nat.zero_add]; exact hNeg_le _
-  have hp15_b : batchedEpr topo8 (T.apply p15) ≤ 28000 := by
+  have hp15_b : batchedEpr topo8 (T.apply p15) ≤ 5400 := by
     refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
     dsimp only [p15]
     rw [compiledEpr_append, compiledEpr_append]
     have hx0 : ∀ s', compiledEpr topo8 (Straight.gate (n := 2 ^ k) (start := s')
         (.literal (.X (signW k))) .done) = 0 := fun _ => rfl
     rw [hx0, hx0, Nat.zero_add, Nat.add_zero]; exact hNeg_le _
-  have hp2_b : batchedEpr topo8 (T.apply p2) ≤ if k = 16 then 212000 else 385000 :=
+  have hp2_b : batchedEpr topo8 (T.apply p2) ≤ if k = 16 then 200000 else 373000 :=
     batchedEpr_loadRSubClear256_le hk T .x lowQXRSub (.inl rfl) _
-  have hp3_b : batchedEpr topo8 (T.apply p3) ≤ if k = 16 then 212000 else 385000 :=
+  have hp3_b : batchedEpr topo8 (T.apply p3) ≤ if k = 16 then 200000 else 373000 :=
     batchedEpr_loadRSubClear256_le hk T .y lowQYRSub (.inr rfl) _
-  have hp8_b : batchedEpr topo8 (T.apply p8) ≤ if k = 16 then 212000 else 385000 :=
+  have hp8_b : batchedEpr topo8 (T.apply p8) ≤ if k = 16 then 200000 else 373000 :=
     batchedEpr_loadRSubClear256_le hk T .tripleX lowQXRSub (.inl rfl) _
-  have hp12_b : batchedEpr topo8 (T.apply p12) ≤ if k = 16 then 212000 else 385000 :=
+  have hp12_b : batchedEpr topo8 (T.apply p12) ≤ if k = 16 then 200000 else 373000 :=
     batchedEpr_loadRSubClear256_le hk T .x lowQXRSub (.inl rfl) _
-  have hp13_b : batchedEpr topo8 (T.apply p13) ≤ if k = 16 then 212000 else 385000 :=
+  have hp13_b : batchedEpr topo8 (T.apply p13) ≤ if k = 16 then 200000 else 373000 :=
     batchedEpr_loadRSubClear256_le hk T .y lowQYRSub (.inr rfl) _
   have hp14_b : batchedEpr topo8 (T.apply p14) ≤ 25000 := by
     dsimp only [p14]; rw [T.apply_castStraight, batchedEpr_castStraight]
     exact batchedEpr_fixupBackend_le k hk T _ _
-  have hp4567_b : batchedEpr topo8 (T.apply (((p4.append p5).append p6).append p7)) ≤ 31740000 := by
-    refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
-    rw [compiledEpr_append, compiledEpr_append, compiledEpr_append]
-    have h4 : compiledEpr topo8 p4 ≤ 5200000 := compiledEpr_yBlindDivPre_le _ _
-    have h5 : compiledEpr topo8 p5 ≤ ECDSAAdd.Challenge.gateSlots pmDivPhys + 9 * ECDSAAdd.toffoliCount pmDivPhys :=
-      compiledEpr_compileProgFixed_tight_le pmDivPhys _
-    have h5s := pmDivMulPhys_slots.1
-    have h5t := pmDivMulPhys_counts.1
-    have h6 : compiledEpr topo8 p6 ≤ 260000 := compiledEpr_yBlindExactRSub_le _
-    have h7 : compiledEpr topo8 p7 ≤ ECDSAAdd.Challenge.gateSlots lowQSquare + 9 * ECDSAAdd.toffoliCount lowQSquare :=
-      compiledEpr_compileProgFixed_tight_le lowQSquare _
-    have h7s := lowQSquare_slots
-    have h7t := lowQSquare_counts.1
+  have hp4567_b : batchedEpr topo8 (T.apply (((p4.append p5).append p6).append p7)) ≤ 12122900 := by
+    have hp4_eb : EndsStrongBarrier p4 := yBlindDivPre_endsStrongBarrier _ _
+    have hp6_b : StartsStrongBarrier p6 ∧ EndsStrongBarrier p6 ∧ IsNonEmpty p6 :=
+      yBlindExactRSub_barriers _
+    rw [T.batchedEpr_append_of_endsStrong topo8 _ p7 (endsStrongBarrier_append _ p6 hp6_b.2.1 hp6_b.2.2),
+        T.batchedEpr_append_of_startsStrong topo8 _ p6 hp6_b.1,
+        T.batchedEpr_append_of_endsStrong topo8 p4 p5 hp4_eb]
+    have h4 : batchedEpr topo8 (T.apply p4) ≤ 420000 := batchedEpr_yBlindDivPre_le T _ _
+    have h5 : batchedEpr topo8 (T.apply p5) ≤ 9740000 :=
+      (T.batchedEpr_le_compiledEpr topo8 p5).trans (compiledEpr_pmDivPhys_le _)
+    have h6 : batchedEpr topo8 (T.apply p6) ≤ 12900 :=
+      (T.batchedEpr_le_compiledEpr topo8 p6).trans (compiledEpr_yBlindExactRSub_le _)
+    have h7 : batchedEpr topo8 (T.apply p7) ≤ 1950000 :=
+      (T.batchedEpr_le_compiledEpr topo8 p7).trans (compiledEpr_lowQSquare_le _)
     omega
-  have hp91011_b : batchedEpr topo8 (T.apply ((p9.append p10).append p11)) ≤ 25790000 := by
-    refine (T.batchedEpr_le_compiledEpr topo8 _).trans ?_
-    rw [compiledEpr_append, compiledEpr_append]
-    have h9 : compiledEpr topo8 p9 ≤ 260000 := compiledEpr_yBlindExactRSub_le _
-    have h10 : compiledEpr topo8 p10 ≤ ECDSAAdd.Challenge.gateSlots pmMulPhys + 9 * ECDSAAdd.toffoliCount pmMulPhys :=
-      compiledEpr_compileProgFixed_tight_le pmMulPhys _
-    have h10s := pmDivMulPhys_slots.2
-    have h10t := pmDivMulPhys_counts.2.2.1
-    have h11 : compiledEpr topo8 p11 ≤ 5200000 := compiledEpr_yBlindMulPost_le _ _
+  have hp91011_b : batchedEpr topo8 (T.apply ((p9.append p10).append p11)) ≤ 10172900 := by
+    have hp9_b : StartsStrongBarrier p9 ∧ EndsStrongBarrier p9 ∧ IsNonEmpty p9 :=
+      yBlindExactRSub_barriers _
+    have hp11_sb : StartsStrongBarrier p11 := yBlindMulPost_startsStrongBarrier _ _
+    rw [T.batchedEpr_append_of_startsStrong topo8 _ p11 hp11_sb,
+        T.batchedEpr_append_of_endsStrong topo8 p9 p10 hp9_b.2.1]
+    have h9 : batchedEpr topo8 (T.apply p9) ≤ 12900 :=
+      (T.batchedEpr_le_compiledEpr topo8 p9).trans (compiledEpr_yBlindExactRSub_le _)
+    have h10 : batchedEpr topo8 (T.apply p10) ≤ 9740000 :=
+      (T.batchedEpr_le_compiledEpr topo8 p10).trans (compiledEpr_pmMulPhys_le _)
+    have h11 : batchedEpr topo8 (T.apply p11) ≤ 420000 := batchedEpr_yBlindMulPost_le T _ _
     omega
   rcases hk with rfl | rfl
   · simp only [↓reduceIte] at hp2_b hp3_b hp8_b hp12_b hp13_b ⊢; omega
@@ -3717,7 +4443,7 @@ private theorem batchedEpr_signedBodyCore1355_le {n₂ : Nat} (k : Nat) (hk : k 
 private theorem batchedEpr_bodyCatWin27_le {n₂ : Nat} (T : StraightTransform 1966080 n₂)
     (d : Digit27) (start : Nat) :
     batchedEpr topo8 (T.apply ((bodyCatWin27 d).program start)) ≤
-      if d.k = 16 then 58700000 else 59600000 := by
+      if d.k = 16 then 23350000 else 24200000 := by
   unfold bodyCatWin27
   dsimp only
   rw [T.apply_castFinish, batchedEpr_castFinish]
@@ -3795,7 +4521,7 @@ private theorem batchedEpr_axisCat_le {n₁ n₂ : Nat} (T : StraightTransform n
     omega
 
 private theorem batchedEpr_leftHeadCatWin27_le {n₂ : Nat} (T : StraightTransform 1966080 n₂) (s : Nat) :
-    batchedEpr topo8 (T.apply (leftHeadCatWin27.program s)) ≤ 58700500 := by
+    batchedEpr topo8 (T.apply (leftHeadCatWin27.program s)) ≤ 23350500 := by
   unfold leftHeadCatWin27 bodyCatWin27; dsimp only
   have hre : ∀ {n m a b : Nat} (f : Fin n → Fin m) (p : Straight n a b),
       StartsStrongBarrier p → StartsStrongBarrier (reindexStraight f p) := by
@@ -3831,7 +4557,7 @@ private theorem batchedEpr_leftHeadCatWin27_le {n₂ : Nat} (T : StraightTransfo
   exact (Nat.add_le_add hsine hb).trans (by decide)
 
 private theorem batchedEpr_rightHeadCatWin27_le {n₂ : Nat} (T : StraightTransform 1966080 n₂) (s : Nat) :
-    batchedEpr topo8 (T.apply (rightHeadCatWin27.program s)) ≤ 58700500 := by
+    batchedEpr topo8 (T.apply (rightHeadCatWin27.program s)) ≤ 23350500 := by
   unfold rightHeadCatWin27 bodyCatWin27; dsimp only
   have hre : ∀ {n m a b : Nat} (f : Fin n → Fin m) (p : Straight n a b),
       StartsStrongBarrier p → StartsStrongBarrier (reindexStraight f p) := by
@@ -3867,19 +4593,19 @@ private theorem batchedEpr_rightHeadCatWin27_le {n₂ : Nat} (T : StraightTransf
   exact (Nat.add_le_add hsine hb).trans (by decide)
 
 private def leftBounds27 : List Nat :=
-  58700500 :: (List.replicate 13 58700000 ++ [59600000])
+  23350500 :: (List.replicate 13 23350000 ++ [24200000])
 
 private def rightBounds27 : List Nat :=
-  58700500 :: (List.replicate 9 58700000 ++ List.replicate 2 59600000)
+  23350500 :: (List.replicate 9 23350000 ++ List.replicate 2 24200000)
 
 private theorem leftWins27Cat_epr_rel {n₂ : Nat} (T : StraightTransform 1966080 n₂) :
     List.Forall₂ (fun w b => ∀ s, batchedEpr topo8 (T.apply (w.program s)) ≤ b)
       leftWins27Cat leftBounds27 := by
   refine .cons (batchedEpr_leftHeadCatWin27_le T) ?_
-  have hmap : List.replicate 13 58700000 ++ [59600000] =
-      leftTailDigits27.map (fun d => if d.k = 16 then 58700000 else 59600000) := by
+  have hmap : List.replicate 13 23350000 ++ [24200000] =
+      leftTailDigits27.map (fun d => if d.k = 16 then 23350000 else 24200000) := by
     simp [leftTailDigits27, List.ofFn_succ, List.replicate, Digit27.k]
-  change List.Forall₂ _ (leftTailDigits27.map bodyCatWin27) (List.replicate 13 58700000 ++ [59600000])
+  change List.Forall₂ _ (leftTailDigits27.map bodyCatWin27) (List.replicate 13 23350000 ++ [24200000])
   rw [hmap]
   induction leftTailDigits27 with
   | nil => exact .nil
@@ -3889,11 +4615,11 @@ private theorem rightWins27Cat_epr_rel {n₂ : Nat} (T : StraightTransform 19660
     List.Forall₂ (fun w b => ∀ s, batchedEpr topo8 (T.apply (w.program s)) ≤ b)
       rightWins27Cat rightBounds27 := by
   refine .cons (batchedEpr_rightHeadCatWin27_le T) ?_
-  have hmap : List.replicate 9 58700000 ++ List.replicate 2 59600000 =
-      rightTailDigits27.map (fun d => if d.k = 16 then 58700000 else 59600000) := by
+  have hmap : List.replicate 9 23350000 ++ List.replicate 2 24200000 =
+      rightTailDigits27.map (fun d => if d.k = 16 then 23350000 else 24200000) := by
     simp [rightTailDigits27, List.ofFn_succ, List.replicate, Digit27.k]
   change List.Forall₂ _ (rightTailDigits27.map bodyCatWin27)
-    (List.replicate 9 58700000 ++ List.replicate 2 59600000)
+    (List.replicate 9 23350000 ++ List.replicate 2 24200000)
   rw [hmap]
   induction rightTailDigits27 with
   | nil => exact .nil
@@ -3919,10 +4645,10 @@ private theorem rightWins27Cat_wires_ne : ∀ w ∈ rightWins27Cat, w.wires ≠ 
 
 private theorem batchedEpr_leftWins27Cat_le {n₂ : Nat} (T : StraightTransform 1966080 n₂)
     (start : Nat) (prior : List (Fin start)) :
-    batchedEpr topo8 (T.apply (CatAxis.axisCat 1 leftWins27Cat start prior)) ≤ 882000000 := by
+    batchedEpr topo8 (T.apply (CatAxis.axisCat 1 leftWins27Cat start prior)) ≤ 352000000 := by
   have h1 := batchedEpr_axisCat_le T 1 leftWins27Cat leftBounds27 (leftWins27Cat_epr_rel T)
     leftWins27Cat_wires_ne start prior
-  have hsum : leftBounds27.sum = 881400500 := by decide
+  have hsum : leftBounds27.sum = 351100500 := by decide
   have hw : (leftWins27Cat.map (fun w => w.wires.length)).sum = 256 := by
     have h := congrArg (fun l => (l.map Prod.snd).sum) leftWins27Cat_meta
     simp only [List.map_map, Function.comp_def] at h
@@ -3935,10 +4661,10 @@ private theorem batchedEpr_leftWins27Cat_le {n₂ : Nat} (T : StraightTransform 
 
 private theorem batchedEpr_rightWins27Cat_le {n₂ : Nat} (T : StraightTransform 1966080 n₂)
     (start : Nat) (prior : List (Fin start)) :
-    batchedEpr topo8 (T.apply (CatAxis.axisCat 1 rightWins27Cat start prior)) ≤ 707000000 := by
+    batchedEpr topo8 (T.apply (CatAxis.axisCat 1 rightWins27Cat start prior)) ≤ 283000000 := by
   have h1 := batchedEpr_axisCat_le T 1 rightWins27Cat rightBounds27 (rightWins27Cat_epr_rel T)
     rightWins27Cat_wires_ne start prior
-  have hsum : rightBounds27.sum = 706200500 := by decide
+  have hsum : rightBounds27.sum = 281900500 := by decide
   have hw : (rightWins27Cat.map (fun w => w.wires.length)).sum = 206 := by
     have h := congrArg (fun l => (l.map Prod.snd).sum) rightWins27Cat_meta
     simp only [List.map_map, Function.comp_def] at h
@@ -3995,7 +4721,7 @@ private theorem endsStrongBarrier_axisCat {n : Nat} (y : Wire) (ws : List (Singl
                 (isNonEmpty_append_right _ _ (isNonEmpty_append_right _ _ hne'))⟩
 
 private theorem batchedEpr_fullProgram27Cat_le {n₂ : Nat} (T : StraightTransform 1966080 n₂) :
-    batchedEpr topo8 (T.apply fullProgram27Cat) ≤ 1600000000 := by
+    batchedEpr topo8 (T.apply fullProgram27Cat) ≤ 635000000 := by
   unfold fullProgram27Cat program27Cat
   have hprep_eq : ∀ {s e : Nat} (p : Straight 1966080 s e),
       AndGadget.literals (Catalyst.prepare 1) p = (literalProgram (Catalyst.prepare 1)).append p := by
@@ -4059,7 +4785,7 @@ private theorem batchedEpr_fullProgram27Cat_le {n₂ : Nat} (T : StraightTransfo
   omega
 
 private theorem batchedEpr_entry27_le :
-    batchedEpr topo8 Schedule27Actual.entry.program ≤ 1600000000 := by
+    batchedEpr topo8 Schedule27Actual.entry.program ≤ 635000000 := by
   unfold Schedule27Actual.entry specializeEntry27 Single.fixedEntry specializeProgram27
     Width16Schedule.canonicalProgram entryTrim18 rawEntry27Cat Single.fixedEntry
   dsimp only
@@ -4747,16 +5473,16 @@ def layout : DecodeLayout :=
 /-- Certified realistic distributed resource bounds:
 - `tModel = 159,375,397` (exact Yukon #1 world record, 0 T-overhead)
 - `realisticTModel = 160,000,000` (Clifford-free + Ross–Selinger `3k` synthesis, within `0.4%` of `tModel`!)
-- `allGates = 1,010,000,000,000`
-- `entanglement = 1,600,000,000` inter-QPU EPR pairs (`5.6×` less than 4-QPU unbatched!)
-- `crossQpuCbits = 77,700,000,000` distinct cross-QPU classical bits
+- `allGates = 1,004,000,000,000`
+- `entanglement = 635,000,000` inter-QPU EPR pairs (`14.2×` less than 4-QPU unbatched!)
+- `crossQpuCbits = 1,570,000,000` distinct cross-QPU classical bits
 - `numQpus = 8`
 - `totalQubits = 1,371` (`1,355` data + `16` dedicated communication port qubits)
 - `maxQubitsPerQpu = 172` (`172, 172, 172, 171, 171, 171, 171, 171` — qualifies for **Track M** `≤ 200`!)
 - `maxCommQubitsPerQpu = 2` (qualifies for **Track M** `≤ 8`!)
-- `measurements = 11,100,000,000` (`≤ 47,471,340,504` official limit) -/
+- `measurements = 9,170,000,000` (`≤ 47,471,340,504` official limit) -/
 def bounds : DistributedBounds :=
-  ⟨159375397, 160000000, 1010000000000, 1600000000, 77700000000, 8, 1371, 172, 2, 11100000000⟩
+  ⟨159375397, 160000000, 1004000000000, 635000000, 1570000000, 8, 1371, 172, 2, 9170000000⟩
 
 /-- End-to-end formally verified **Track M** (`≤ 200` qubits/QPU, `≤ 8` comm ports/QPU)
 distributed certificate for 8-QPU batched `Schedule27` on secp256k1. -/
@@ -4769,13 +5495,13 @@ theorem trackMediumCertificate :
     21 9800
     entry27_straightPhaseLe
     entry27_straightPhase4Slots_le
-    172 1600000000 1010000000000 11100000000 160000000 77700000000
+    172 635000000 1004000000000 9170000000 160000000 1570000000
     topo8_peakQubits
     batchedEpr_entry27_le
     (by have := entry27_gateSlots_le; omega)
     (by have := entry27_finalCursor_le; omega)
     (by decide)
-    (by decide)
+    (by have := entry27_straightCrossCbits_le; omega)
     (by decide)
     (by decide)
     (by decide)
